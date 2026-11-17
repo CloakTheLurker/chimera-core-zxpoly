@@ -4,6 +4,8 @@
 
 #include <cstring>
 
+#include "../core/rom/zxpolytest_rom.h"
+
 namespace wbxcore
 {
 
@@ -29,6 +31,8 @@ constexpr int kPaperY = (512 - kPaperHeight) / 2;
 Machine::Machine() : board_(), frames_(0), buttons_(0)
 {
 	std::memset(video_, 0, sizeof video_);  // the border: black
+	board_.LoadRom(zxpoly::kZxPolyTestRom, static_cast<int>(zxpoly::kZxPolyTestRomSize));
+	board_.PowerOn();
 	Paint();
 }
 

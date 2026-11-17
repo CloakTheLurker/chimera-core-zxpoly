@@ -108,7 +108,10 @@ public:
 	const Cpu& cpu() const { return *cpu_; }
 	ModuleMemory& memory() { return memory_; }
 
-	void ResetHard();
+	// ZxPolyModule.setStateForSystemReset: a system reset gives the module its
+	// heap (register 0 = index * 2), clears 7FFD, and holds the CPU in reset for
+	// three iterations. Called by the board when its reset line is asserted.
+	void SystemReset();
 
 	// Asserted by the board or by another module's port write.
 	void PrepareLocalReset();
@@ -234,6 +237,28 @@ public:
 	const int* Trace() const { return trace_; }
 	int TraceLength() const { return trace_len_; }
 
+	// ---- port trace: the last accesses, oldest first, for a boot that does not
+	// do what the reference's does. Off unless a test turns it on.
+	struct PortRecord
+	{
+		u16 port;
+		u8 value;
+		u8 module;
+		bool write;
+	};
+	void StartPortTrace(bool interesting_only = false)
+	{
+		port_log_len_ = 0;
+		port_log_dropped_ = 0;
+		port_trace_on_ = true;
+		port_trace_filter_ = interesting_only;
+		for(int i = 0; i < 0x10000; ++i) port_seen_[i] = 0;
+	}
+	void StopPortTrace() { port_trace_on_ = false; }
+	const PortRecord* PortTrace() const { return port_log_; }
+	int PortTraceLength() const { return port_log_len_; }
+	int PortTraceDropped() const { return port_log_dropped_; }
+
 private:
 	void OnHaltDetected(int module);
 	u8 ReadBusIo(int module, u16 port);
@@ -257,6 +282,15 @@ private:
 	int trace_[256] = {};
 	int trace_len_ = 0;
 	bool trace_on_ = false;
+
+	PortRecord port_log_[512] = {};
+	int port_log_len_ = 0;
+	int port_log_dropped_ = 0;
+	bool port_trace_on_ = false;
+	bool port_trace_filter_ = false;
+	u8 port_seen_[0x10000] = {};
+
+	void RecordPort(int module, u16 port, u8 value, bool write);
 };
 
 } // namespace zxpoly

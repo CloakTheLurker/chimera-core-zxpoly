@@ -40,6 +40,7 @@ public:
 
 	std::uint8_t* Ram() { return board_.Ram(); }
 	std::uint32_t* Video() { return video_; }
+	zxpoly::Board& Board() { return board_; }
 
 	// Fills up to max_pairs stereo pairs, and returns how many. Silence until
 	// the beeper and the AY are ported (milestone 4).

@@ -2,6 +2,7 @@
 
 #include "board.h"
 
+#include <cstdio>
 #include <cstring>
 
 namespace zxpoly
@@ -103,7 +104,7 @@ Module::Module(Board& board, int index)
 	cpu_.reset(new Cpu(&memory_, &devices_, index));
 	cpu_->AttachIo(io_.get());
 	cpu_->HandlerMemory(&memory_);
-	ResetHard();
+	SystemReset();
 }
 
 Module::~Module() = default;
@@ -113,22 +114,22 @@ void Module::Remap()
 	memory_.Update(HeapOffset(), p7ffd_);
 }
 
-void Module::ResetHard()
+void Module::SystemReset()
 {
 	p7ffd_ = 0;
-	for(u8& r : regs_) r = 0;
-	local_int_ = false;
-	local_nmi_ = false;
-	local_reset_counter_ = 0;
+	for(int i = 0; i < 4; ++i) regs_[i] = (i == 0) ? static_cast<u8>(index_ << 1) : 0;
 	int_counter_ = -1;
 	nmi_counter_ = -1;
-	last_spent_ = 0;
-	active_register_reading_ = false;
 	register_reading_counter_ = 0;
-	stop_address_wait_ = false;
+	active_register_reading_ = false;
+	local_reset_counter_ = 3;
 	last_m1_address_ = 0;
+	local_int_ = false;
+	local_nmi_ = false;
+	stop_address_wait_ = false;
+	last_spent_ = 0;
 	cpu_->ResetCpu();
-	memory_.Update(0, 0);
+	memory_.Update(HeapOffset(), p7ffd_);
 }
 
 void Module::PrepareLocalReset()
@@ -343,7 +344,8 @@ void Board::PowerOn()
 {
 	// The reference fills RAM with an unseeded Random's output at construction.
 	// The machine cannot depend on the values (they differ every run there), so
-	// this is a fixed sequence instead: same distribution, same run twice.
+	// this is a fixed sequence instead: same distribution, same run twice. The
+	// ROM is left as it was loaded: a power-on does not empty a ROM chip.
 	u32 s = 0x5A17C0DEu;
 	for(int i = 0; i < kRamSize; ++i)
 	{
@@ -352,9 +354,8 @@ void Board::PowerOn()
 		s ^= s << 5;
 		ram_[i] = static_cast<u8>(s);
 	}
-	memset(rom_, 0, sizeof rom_);
 
-	for(auto& m : modules_) m->ResetHard();
+	for(auto& m : modules_) m->SystemReset();
 
 	port3d00_ = 0;
 	common_nmi_ = false;
@@ -394,6 +395,14 @@ void Board::Iterate(bool int_triggered)
 	}
 
 	local_reset_for_all_ = false;
+
+	// The reset line reaches every module before any of them steps, which is
+	// what the reference's preStep does: the module takes its heap, clears
+	// 7FFD and starts its own three-iteration reset.
+	if(signal_reset)
+	{
+		for(auto& m : modules_) m->SystemReset();
+	}
 
 	bool halted[kModuleCount] = {false, false, false, false};
 
@@ -485,12 +494,39 @@ u8 Board::ReadPort(int module, u16 port, int)
 {
 	// ZxPolyModule.readPort: 3D00 answers with the module's own status word,
 	// except on the master, which reads the mapped CPU's memory there.
+	u8 value;
 	if(port == kPort3D00)
 	{
-		if(module == 0 && MappedCpu() > 0) return ReadBusIo(module, port);
-		return modules_[module]->ReadStatus3D00();
+		value = (module == 0 && MappedCpu() > 0) ? ReadBusIo(module, port)
+			: modules_[module]->ReadStatus3D00();
 	}
-	return ReadBusIo(module, port);
+	else
+	{
+		value = ReadBusIo(module, port);
+	}
+	if(port_trace_on_) RecordPort(module, port, value, false);
+	return value;
+}
+
+void Board::RecordPort(int module, u16 port, u8 value, bool write)
+{
+	// The filtered trace is a survey, not a log: each port is recorded once per
+	// direction, so a ROM that scans a window through ports does not drown the
+	// few accesses that matter.
+	if(port_trace_filter_)
+	{
+		const u8 bit = write ? 2 : 1;
+		if(port_seen_[port] & bit) return;
+		port_seen_[port] = static_cast<u8>(port_seen_[port] | bit);
+	}
+	if(port_log_len_ < 512)
+	{
+		port_log_[port_log_len_++] = PortRecord{port, value, static_cast<u8>(module), write};
+	}
+	else
+	{
+		++port_log_dropped_;
+	}
 }
 
 u8 Board::ReadBusIo(int module, u16 port)
@@ -498,7 +534,9 @@ u8 Board::ReadBusIo(int module, u16 port)
 	if(module == 0 && MappedCpu() != 0)
 	{
 		Module& target = *modules_[MappedCpu()];
-		const u8 value = ReadRam(target.HeapOffset() + port);
+		// The mapped read uses the target module's address mapping, not a flat
+		// heap offset (Motherboard.readBusIo: ramOffset2HeapAddress).
+		const u8 value = ReadRam(target.HeapAddress(port));
 		target.PrepareLocalInt();
 		return value;
 	}
@@ -517,6 +555,8 @@ u8 Board::ReadBusIo(int module, u16 port)
 
 void Board::WritePort(int module, u16 port, u8 value, int)
 {
+	if(port_trace_on_) RecordPort(module, port, value, true);
+
 	Module& m = *modules_[module];
 	if((m.Reg(0) & kReg0IoWriteDisabled) != 0 && port != kPort7FFD) return;
 

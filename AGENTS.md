@@ -19,17 +19,20 @@ and not published.
 - `core/` - the machine: `cpu.{h,cpp}` (one Z80, one instruction per step),
   `board.{h,cpp}` (the 512K, the four modules, the scheduler, the ports, the
   frame), `device_layer.cpp` (the base classes the vendored Z80 expects),
-  `zxpoly.h` (the platform's constants), and `tests/`.
+  `zxpoly.h` (the platform's constants), `rom/` (the platform's built-in ROM and
+  the C array generated from it), and `tests/`.
 - `waterbox/` - the adapter and the package: `machine.{h,cpp}` (the machine the
   guest ABI and the native harness drive), `wbx-entry.cpp` (the guest ABI),
   `run-native.cpp` and `run-wbx.c` (the two harnesses), `build-native.sh`,
   `guest-link.sh`, `build-guest.sh`, `build-package.sh`, `run-gate.sh`,
   `check-wbx.sh`, and the declarations (`waterbox.config`, `file_slots.json`,
   `default_keybinds.json`, `package-licenses.json`, `languages/`, `licenses/`).
-- `tools/` - the CPU differential (Java oracle and its two runners), the CPU
-  suite runner, the SingleStep data linker, the reference fetcher, and
-  `tools/wsl/` (the WSL legs: `env.sh` derives every path, `build-all.sh` builds
-  the miniBox toolchain if needed and then everything else).
+- `tools/` - the differentials and their data: `cpu-oracle/` with the CPU
+  comparison, `boot-oracle/` with the booted machine's, the runners for both,
+  the CPU suite runner, the SingleStep data linker, the ROM generator, the
+  reference fetcher, and `tools/wsl/` (the WSL legs: `env.sh` derives every
+  path, `build-all.sh` builds the miniBox toolchain if needed and then
+  everything else).
 - `docs/` - `PLAN.md` (design log) and `BUILDING.md` (requirements and steps).
 - `extern/zxpoly.pin` - the reference's tag and commit. The tree itself is
   fetched by `tools/fetch-zxpoly.sh` and ignored by git: upstream carries
@@ -42,6 +45,7 @@ and not published.
     meson test -C build/native                     # fast CPU suites + the board
     tools/run-cpu-tests.sh                         # every CPU suite (~8 min)
     tools/run-cpu-differential.sh                  # or .ps1; see docs/BUILDING.md
+    tools/run-boot-differential.sh                 # the booted machine against the reference
     tools/wsl/build-all.sh                         # native, guest, host driver, gate
     waterbox/build-package.sh -r <chimera>         # dist/zxpoly-<commit>.chimeraCore
 
@@ -63,9 +67,10 @@ miniBox toolchain in `$HOME/mb` where musl's configure needs it.
   (virtual frame time, instruction-boundary signals, deterministic noise), the
   departure is written in `docs/PLAN.md` with its reason, and the differential's
   skips are the visible edge of it.
-- **No game, no ROM image, no `.trd` and no `.sze` is committed.** The
-  platform's own ROM is inside the reference's jar and arrives in milestone 2;
-  the provided games stay outside the repository.
+- **No game, no `.trd` and no `.sze` is committed.** The platform's own ROM
+  (`core/rom/zxpolytest.prom`, GPL-3.0, from the reference's jar) is part of the
+  platform and is committed with the array generated from it; the provided games
+  stay outside the repository.
 - **Plain language**, as in the rest of this workspace: write "test" rather than
   "leg", "passes" rather than "is green", and say what was skipped and why.
 - **Commits.** Subject `type(scope): what changed`; body what changed, why, and

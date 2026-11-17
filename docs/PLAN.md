@@ -177,3 +177,60 @@ frontends understand it), and no export past the first contract is used:
 `Init`, `FrameAdvance`, `GetVideoBgra`, `GetAudio`, the memory domains and the
 size/vsync getters, with `SetButton` and `GetAudioSampleCount` as the optional
 ones.
+
+## 2026-11-17 - milestone 2: the ROM, and the first boot
+
+The platform's own ROM is built in. `zxpolytest.prom` (13,467 bytes, GPL-3.0,
+from the reference's jar) is in `core/rom/` with the C array generated from it,
+because the adapted games were made against it and nothing should have to be
+supplied to boot. `Machine` loads it before its power-on reset; a power-on no
+longer clears the ROM.
+
+The boot then runs: CPU0 executes the ROM's reset code, writes the screen's
+border, reads the 3D00 status word, pages 7FFD, and loads the other three CPUs'
+memory through the 3D00 mapped-CPU window (tens of thousands of port writes,
+each a byte into the mapped module's RAM, which is what the platform's loader
+does). The slaves sit in WAIT until the ROM releases them.
+
+Two things the reference's reset turned out to do that this port did not, both
+now fixed and both measured:
+
+- a system reset gives each module its heap (register 0 = index * 2), clears
+  7FFD and holds the CPU for three reset steps, and each reset step costs
+  **three T-states**; and
+- the reset state is part of the Z80: PC and SP to 0, I and R to 0, IM to 0,
+  and **A, F and the shadow A/F to 0xFF**. The vendored core left A/F alone, so
+  the machine started with 0x00 there and diverged at the first flag test.
+
+A third difference is in the interrupt path: the reference's signal step
+executes the instruction in flight and accepts the interrupt at its end, so the
+interrupt lands after an instruction; this port now does the same, and a halted
+CPU spends its halt cycle before the interrupt.
+
+`tools/boot-oracle` is the reference machine booted headless (JDK 22 or newer,
+its own jar), driven with the wall clock removed: run until the frame's
+T-states, then one step with the interrupt tick. It prints the same state as
+`waterbox/run-native --dump-state`: every CPU's registers, the module ports and
+a hash of the 512K. RAM is filled with this core's fixed sequence and 3D00 is
+forced to 0 first, because the reference starts both from an unseeded state.
+
+Measured with `tools/run-boot-differential.ps1`:
+
+- **identical** at 0, 1, 2, 5, 20, 100 and 210 frames: every register of all
+  four CPUs, every module port, and the 512K hash;
+- at 240 to 340 frames the **512K is still identical** and only the frame's cut
+  point differs by one instruction, which is the prefix-splitting difference
+  recorded above (the reference fetches a prefix as a step of its own);
+- **from about frame 345 the machines part company**: this port's ROM writes
+  3D00 = 0x01 where the reference writes 0x00, so one releases the slaves and
+  the other does not, and this one ends in the ROM's `JR $` at 0x05DE. The
+  cause is not found yet. The mapped-CPU read was already found and fixed on
+  the way (it must use the target module's address mapping, not a flat heap
+  offset); this one is something else, and it is the first thing the next
+  session should chase.
+
+What the boot also exposed, and fixed: the machine's RAM fill is only equal to
+the reference's when both use the same sequence, and `run-native`'s FNV seed was
+a digit short (1469598103934665603 instead of ...6037), which made every RAM hash
+it printed wrong. Both are corrected; the CPU differential's hashes were
+already right.

@@ -113,7 +113,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  const uint64_t seed = 1469598103934665603ULL;
+  const uint64_t seed = 14695981039346656037ULL;
   uint64_t bhash = seed, mhash = seed;
   for(int i = 0; i < frames; i++) {
     const bool held = input_from >= 0 && i >= input_from && (input_to < 0 || i < input_to);

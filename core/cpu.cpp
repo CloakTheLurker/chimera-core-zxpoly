@@ -29,22 +29,39 @@ int Cpu::StepOnce(const Signals& signals)
 		t = 0;
 		return spent;
 	}
-	// nRESET held low: the CPU is held reset. It costs no T-states and the
-	// board's frame clock does not move (the reference's signal model does
-	// the same for its three reset intervals).
+	// nRESET held low: one reset cycle, three T-states. The reference's signal
+	// step spends three T-states per reset cycle and applies one third of the
+	// reset state each time (see ResetCpu, which applies all of it at once).
 	if(signals.reset)
 	{
 		ResetCpu();
-		return 0;
+		t = 3;
+		const int spent = t;
+		t = 0;
+		return spent;
 	}
 
-	if(signals.nmi_line)
+	const bool take_nmi = signals.nmi_line;
+	const bool take_int = signals.int_line && iff1 && !int_deferred_;
+	if(take_nmi || take_int)
 	{
-		Nmi();
-	}
-	else if(signals.int_line && iff1 && !int_deferred_)
-	{
-		Int();
+		// The reference's signal step executes the instruction that is in
+		// flight and accepts the interrupt at its end, so the interrupt lands
+		// after an instruction rather than in place of one. A halted CPU spends
+		// its halt cycle first.
+		if(halted)
+		{
+			t += 4;
+			r_low = ((r_low + 1)&0x7f)|(r_low&0x80);
+		}
+		else
+		{
+			const bool is_ei = memory->Read(pc) == 0xFB;
+			Step();
+			int_deferred_ = is_ei;
+		}
+		if(take_nmi) Nmi();
+		else Int();
 	}
 	else if(halted)
 	{
@@ -74,6 +91,13 @@ void Cpu::ResetCpu()
 	HandlerIo(nullptr);
 	xZ80::eZ80::Reset();
 	HandlerIo(io_);
+	// What the reference's reset does beyond the base state: PC and SP are
+	// zeroed, and A, F and the shadow A/F are set to 0xFF. The other registers
+	// keep whatever they held, as they do there.
+	sp = 0;
+	a = 0xFF;
+	f = 0xFF;
+	alt.af = 0xFFFF;
 	t = 0;
 	eipos = -1;
 	int_deferred_ = false;

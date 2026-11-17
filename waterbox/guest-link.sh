@@ -69,6 +69,7 @@ for f in \
   "$CORE/core/cpu.cpp" \
   "$CORE/core/board.cpp" \
   "$CORE/core/device_layer.cpp" \
+  "$CORE/core/rom/zxpolytest_rom.cpp" \
   "$CORE/waterbox/machine.cpp" \
   "$CORE/waterbox/guest-syscalls.cpp" \
   "$CORE/waterbox/wbx-entry.cpp"

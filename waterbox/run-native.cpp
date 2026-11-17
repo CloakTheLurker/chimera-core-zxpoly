@@ -47,6 +47,9 @@ int main(int argc, char** argv)
 	int input_from = -1;
 	int input_to = -1;
 	bool dump_last = false;
+	bool dump_state = false;
+	bool port_trace = false;
+	int trace_from = -1;
 
 	for(int i = 1; i < argc; ++i)
 	{
@@ -56,23 +59,29 @@ int main(int argc, char** argv)
 		else if(std::strcmp(argv[i], "--input-from") == 0 && i + 1 < argc) input_from = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--input-to") == 0 && i + 1 < argc) input_to = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--dump-last") == 0) dump_last = true;
+		else if(std::strcmp(argv[i], "--dump-state") == 0) dump_state = true;
+		else if(std::strcmp(argv[i], "--port-trace") == 0) port_trace = true;
+		else if(std::strcmp(argv[i], "--trace-from") == 0 && i + 1 < argc) trace_from = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--help") == 0)
 		{
-			std::puts("usage: run-native [--frames N] [--input-mask K] [--input-from A] [--input-to B] [--dump-last]");
+			std::puts("usage: run-native [--frames N] [--input-mask K] [--input-from A] [--input-to B]"
+				" [--dump-last] [--dump-state] [--port-trace] [--trace-from F]");
 			return 0;
 		}
 	}
 
 	wbxcore::Machine machine;
 	machine.Reset();
+	if(port_trace) machine.Board().StartPortTrace();
 
 	std::int16_t audio[wbxcore::Machine::kAudioPairsPerFrame * 2];
-	const std::uint64_t seed = 1469598103934665603ull;
+	const std::uint64_t seed = 14695981039346656037ull;
 	std::uint64_t bhash = seed;
 	std::uint64_t mhash = seed;
 
 	for(int frame = 0; frame < frames; ++frame)
 	{
+		if(frame == trace_from) machine.Board().StartPortTrace(true);
 		const bool held = input_from >= 0 && frame >= input_from && (input_to < 0 || frame < input_to);
 		machine.ApplyMask(held ? input_mask : 0);
 		machine.FrameAdvance();
@@ -92,6 +101,39 @@ int main(int argc, char** argv)
 		frames, static_cast<unsigned long long>(tstates),
 		static_cast<unsigned long long>(bhash), static_cast<unsigned long long>(mhash),
 		static_cast<unsigned long long>(state));
+
+	if(dump_state)
+	{
+		zxpoly::Board& board = machine.Board();
+		std::uint64_t ram = 14695981039346656037ull;
+		ram = Fnv1a(board.Ram(), static_cast<std::size_t>(zxpoly::kRamSize), ram);
+		std::printf("state frames=%d tstates=%llu ram=%016llx frameCounter=%d board3D00=%02X mapped=%d\n", frames,
+			static_cast<unsigned long long>(tstates), static_cast<unsigned long long>(ram),
+			board.FrameCounter(), board.Port3D00(), board.MappedCpu());
+		for(int i = 0; i < zxpoly::kModuleCount; ++i)
+		{
+			zxpoly::Module& m = board.ModuleAt(i);
+			const zxpoly::Cpu& cpu = m.cpu();
+			std::printf("cpu%d pc=%04X af=%04X bc=%04X de=%04X hl=%04X ix=%04X iy=%04X sp=%04X"
+				" im=%u iff1=%u iff2=%u halted=%u r=%02X\n",
+				i, cpu.PC(), cpu.AF(), cpu.BC(), cpu.DE(), cpu.HL(), cpu.IX(), cpu.IY(), cpu.SP(),
+				cpu.IM(), cpu.IFF1() ? 1u : 0u, cpu.IFF2() ? 1u : 0u, cpu.Halted() ? 1u : 0u, cpu.R());
+			std::printf("module%d p7ffd=%02X regs=%02X,%02X,%02X,%02X heap=%06X\n", i, m.P7ffd(),
+				m.Reg(0), m.Reg(1), m.Reg(2), m.Reg(3), static_cast<unsigned>(m.HeapOffset()));
+		}
+	}
+
+	if(port_trace)
+	{
+		const zxpoly::Board::PortRecord* log = machine.Board().PortTrace();
+		const int length = machine.Board().PortTraceLength();
+		std::printf("ports count=%d dropped=%d\n", length, machine.Board().PortTraceDropped());
+		for(int i = 0; i < length; ++i)
+		{
+			std::printf("port %d %c %04X %02X\n", log[i].module, log[i].write ? 'w' : 'r', log[i].port,
+				log[i].value);
+		}
+	}
 
 	if(dump_last)
 	{

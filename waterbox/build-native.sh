@@ -19,6 +19,7 @@ CXX=${CXX:-g++}
   "$ROOT/core/cpu.cpp" \
   "$ROOT/core/board.cpp" \
   "$ROOT/core/device_layer.cpp" \
+  "$ROOT/core/rom/zxpolytest_rom.cpp" \
   "$HERE/machine.cpp" \
   "$HERE/run-native.cpp"
 echo "build-native: $OUT/run-native"

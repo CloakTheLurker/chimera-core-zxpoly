@@ -47,6 +47,7 @@ Targets:
     meson test -C build/native            # the two fast CPU suites and the board
     tools/run-cpu-tests.sh                # every CPU suite, about eight minutes
     tools/run-cpu-differential.sh         # or .ps1 on Windows, see above
+    tools/run-boot-differential.sh        # or .ps1: the booted machine against the reference
 
 `tools/run-cpu-tests.sh` writes its report to `build/cpu-tests-results/`, in the
 same form as `cpu/tests/results/`, which is the fork's recorded run and the
@@ -57,6 +58,14 @@ baseline: the numbers must stay the same.
 line per difference and, at the end, how many cases were compared and how many
 could not be (a program that writes a prefix into its own instruction stream,
 which the two CPUs step differently by design).
+
+`tools/run-boot-differential.sh [frames]` is the machine's version of the same
+idea: the reference's own `Motherboard`, booted headless with the platform's
+ROM, against this core. It needs the reference's jar
+(`bin/zxpoly-emul-2.4.1.jar`) and a JDK 22 or newer, because the reference's
+classes are class-file version 66; the reference builds a `java.awt.Robot` for
+its mouse device, so a machine with no display runs it under `xvfb-run -a`.
+It diffs the CPU registers, the module ports and a hash of the 512K.
 
 ## The package
 

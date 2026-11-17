@@ -80,7 +80,7 @@ void TestPowerOn()
 		CHECK(!m.cpu().IFF1());
 		CHECK(m.cpu().IM() == 0);
 		CHECK(m.P7ffd() == 0);
-		CHECK(m.Reg(0) == 0);
+		CHECK(m.Reg(0) == (i << 1));  // the platform's heap for this CPU
 	}
 }
 
@@ -202,21 +202,22 @@ void TestRegisterWindow()
 	Settle(board);
 	Module& m0 = board.ModuleAt(0);
 
-	// A is 0x10.
-	m0.cpu().SetAF(0x1000);
+	// BC is not touched by a reset, so it carries the proof: three INC BC in a
+	// row must come back as three.
+	m0.cpu().SetBC(0);
 	m0.cpu().SetPC(0x8000);
 	Nops(board, m0, 0x8000, 0x40);
 
 	// After a local reset the CPU starts at 0 and reads registers 1-3 as three
-	// instructions: INC A, DEC A, NOP.
-	board.WritePort(0, RegisterPort(0, 1), 0x3C, 0);
-	board.WritePort(0, RegisterPort(0, 2), 0x3D, 0);
-	board.WritePort(0, RegisterPort(0, 3), 0x00, 0);
+	// instructions: INC BC, INC BC, INC BC.
+	board.WritePort(0, RegisterPort(0, 1), 0x03, 0);
+	board.WritePort(0, RegisterPort(0, 2), 0x03, 0);
+	board.WritePort(0, RegisterPort(0, 3), 0x03, 0);
 	m0.PrepareLocalReset();
 
 	board.RunTStates(60);
 
-	CHECK((m0.cpu().AF() >> 8) == 0x10);
+	CHECK(m0.cpu().BC() == 3);
 	CHECK(m0.Reg(1) == 0);
 	CHECK(m0.Reg(2) == 0);
 	CHECK(m0.Reg(3) == 0);
@@ -259,11 +260,13 @@ void TestMappedCpuExchange()
 	board.RunTStates(60);
 	CHECK(board.ReadRam(m1.HeapOffset() + 0x1234) == 0x77);
 
-	// Release CPU1: the pending NMI pushes 0x8000 and vectors to 0x0066.
+	// Release CPU1: the pending NMI is taken at the end of the instruction in
+	// flight, so it pushes the address after it (0x8001) and vectors to 0x0066.
 	board.Set3D00(k3D00WaitRelease | (1 << k3D00MappedShift), false);
 	board.RunTStates(40);
+	CHECK(m1.cpu().SP() == 0xEFFE);
 	CHECK(board.ReadRam(m1.HeapAddress(0xEFFF)) == 0x80);
-	CHECK(board.ReadRam(m1.HeapAddress(0xEFFE)) == 0x00);
+	CHECK(board.ReadRam(m1.HeapAddress(0xEFFE)) == 0x01);
 	CHECK(m1.cpu().PC() >= 0x0066 && m1.cpu().PC() < 0x0080);
 }
 
@@ -343,7 +346,7 @@ void TestStatusPorts()
 	// the mapped CPU.
 	const u8 status = board.ReadPort(1, kPort3D00, 0);
 	CHECK((status & 3) == 1);
-	CHECK(((status >> 5) & 7) == 0);
+	CHECK(((status >> 5) & 7) == 2);  // module 1's heap is 2
 	CHECK((status & k3D00ReadIoForCpu0) == 0);
 
 	// A register port carries the halt and wait state and the last M1 address,
