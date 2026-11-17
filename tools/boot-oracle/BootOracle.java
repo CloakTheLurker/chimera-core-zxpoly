@@ -24,6 +24,7 @@ import com.igormaznitsa.zxpoly.components.ZxPolyModule;
 import com.igormaznitsa.zxpoly.components.sound.VolumeProfile;
 import com.igormaznitsa.zxpoly.components.video.BorderWidth;
 import com.igormaznitsa.zxpoly.components.video.VirtualKeyboardLook;
+import com.igormaznitsa.zxpoly.components.video.VideoController;
 import com.igormaznitsa.zxpoly.components.video.timings.TimingProfile;
 
 import java.nio.file.Files;
@@ -43,7 +44,10 @@ public final class BootOracle {
     private static long traceTTo = -1;
 
     private static void step(final Motherboard board, final boolean intReached) {
-        board.step(false, false, false, intReached, true);
+        // The tick step carries both the T-state interrupt and the host's
+        // wall-clock pulse, exactly as the emulator's own loop passes them; the
+        // flash counter advances on the wall-clock pulse.
+        board.step(intReached, intReached, false, intReached, true);
         if (traceTFrom >= 0) {
             final long t = board.getFrameTiStates();
             if (t >= traceTFrom && t < traceTTo) {
@@ -88,6 +92,22 @@ public final class BootOracle {
         }
     }
 
+    /** Writes an int array as little-endian words, the layout the C++ dumps use. */
+    private static void writeInts(final String path, final int[] values) {
+        final byte[] out = new byte[values.length * 4];
+        for (int i = 0; i < values.length; ++i) {
+            out[i * 4] = (byte) values[i];
+            out[i * 4 + 1] = (byte) (values[i] >>> 8);
+            out[i * 4 + 2] = (byte) (values[i] >>> 16);
+            out[i * 4 + 3] = (byte) (values[i] >>> 24);
+        }
+        try {
+            Files.write(Path.of(path), out);
+        } catch (final java.io.IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         String romPath = "core/rom/zxpolytest.prom";
         int frames = 2;
@@ -99,7 +119,8 @@ public final class BootOracle {
                 System.out.println("usage: BootOracle [--rom FILE] [--frames N] [--no-int]"
                         + " [--iterations N] [--until-tstates T] [--until-pc HEX]");
                 System.out.println("env: BOOT_TRACE_FRAMES, BOOT_TRACE_T=FROM:TO, BOOT_ITER_TRACE=FROM:COUNT,"
-                        + " BOOT_RAM_HEAPS, BOOT_DUMP_RAM=FILE");
+                        + " BOOT_RAM_HEAPS, BOOT_DUMP_RAM=FILE, BOOT_DUMP_PAPER=FILE,"
+                        + " BOOT_DUMP_BORDER=FILE, BOOT_RENDER_MODE=N");
                 return;
             }
         }
@@ -279,9 +300,11 @@ public final class BootOracle {
         final long tstates = noInt
                 ? board.getFrameTiStates()
                 : (long) frames * tstatesFrame + board.getFrameTiStates();
-        System.out.printf("state frames=%d tstates=%d ram=%016x frameCounter=%d board3D00=%02X mapped=%d%n",
+        System.out.printf("state frames=%d tstates=%d ram=%016x frameCounter=%d board3D00=%02X mapped=%d"
+                        + " flash=%d mode=%d%n",
                 frames, tstates, hash, board.getFrameTiStates(), board.get3D00(),
-                board.getMappedCpuIndex());
+                board.getMappedCpuIndex(), board.isFlashActive() ? 1 : 0,
+                board.getVideoController().getVideoMode());
 
         if (System.getenv("BOOT_RAM_HEAPS") != null) {
             for (int heap = 0; heap < 8; ++heap) {
@@ -314,6 +337,23 @@ public final class BootOracle {
             } catch (final java.io.IOException e) {
                 throw new RuntimeException(e);
             }
+        }
+
+        if (System.getenv("BOOT_DUMP_PAPER") != null) {
+            // The 512x384 paper, rendered from the memory the frame ended with.
+            final VideoController video = board.getVideoController();
+            final String renderMode = System.getenv("BOOT_RENDER_MODE");
+            if (renderMode != null) {
+                video.setVideoMode(Integer.parseInt(renderMode));
+            }
+            video.syncUpdateBuffer(0, 192, VideoController.LineRenderMode.ALL);
+            writeInts(System.getenv("BOOT_DUMP_PAPER"), video.makeCopyOfVideoBuffer(false));
+        }
+
+        if (System.getenv("BOOT_DUMP_BORDER") != null) {
+            // The border raster: one pixel per T-state, 224 per line.
+            writeInts(System.getenv("BOOT_DUMP_BORDER"),
+                    (int[]) field(board.getVideoController(), "borderImageRgbData"));
         }
 
         for (int i = 0; i < 4; ++i) {

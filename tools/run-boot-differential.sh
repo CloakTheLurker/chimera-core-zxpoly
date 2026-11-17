@@ -40,16 +40,22 @@ mkdir -p "$classes"
 "$javac" -cp "$jar" -d "$classes" tools/boot-oracle/BootOracle.java
 
 # Only the state lines: run-native also prints its frame/audio/video hashes,
-# which the reference's dump does not have.
+# which the reference's dump does not have. The two pictures are dumped as well
+# (the 512x384 paper and the 224x320 border raster) and compared byte for byte.
 ./build/native/run-native --frames "$frames" --dump-state \
+  --dump-paper build/boot-native-paper.bin --dump-border build/boot-native-border.bin \
   | grep -E '^(state|cpu|module)' > build/boot-native.txt
 # shellcheck disable=SC2086
-$runner "$java" -cp "$jar${PATH_SEPARATOR:-:}$classes" \
+BOOT_DUMP_PAPER=build/boot-reference-paper.bin \
+BOOT_DUMP_BORDER=build/boot-reference-border.bin \
+  $runner "$java" -cp "$jar${PATH_SEPARATOR:-:}$classes" \
   BootOracle --rom core/rom/zxpolytest.prom --frames "$frames" \
   | grep -E '^(state|cpu|module)' > build/boot-reference.txt
 
-if diff -u build/boot-reference.txt build/boot-native.txt; then
-  echo "boot differential: $frames frames, the machine is the reference's"
+if diff -u build/boot-reference.txt build/boot-native.txt \
+  && cmp -s build/boot-reference-paper.bin build/boot-native-paper.bin \
+  && cmp -s build/boot-reference-border.bin build/boot-native-border.bin; then
+  echo "boot differential: $frames frames, the machine is the reference's (state, paper and border)"
 else
   echo "boot differential: the machines differ (reference on the left)" >&2
   exit 1

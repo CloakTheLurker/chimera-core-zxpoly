@@ -39,21 +39,28 @@ New-Item -ItemType Directory -Force $classes | Out-Null
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Only the state lines: run-native also prints its frame/audio/video hashes,
-# which the reference's dump does not have.
-$native = wsl -d Ubuntu -- bash -lc "cd $wslRoot && ./build/native/run-native --frames $Frames --dump-state"
+# which the reference's dump does not have. The two pictures are dumped as well
+# (the 512x384 paper and the 224x320 border raster) and compared byte for byte.
+$native = wsl -d Ubuntu -- bash -lc "cd $wslRoot && ./build/native/run-native --frames $Frames --dump-state --dump-paper build/boot-native-paper.bin --dump-border build/boot-native-border.bin"
 $native | Select-String -Pattern '^(state|cpu|module)' | ForEach-Object { $_.Line } |
     Set-Content -Encoding ascii build/boot-native.txt
+$env:BOOT_DUMP_PAPER = "build/boot-reference-paper.bin"
+$env:BOOT_DUMP_BORDER = "build/boot-reference-border.bin"
 $reference = & $java -cp "$jar;$classes" BootOracle --rom core/rom/zxpolytest.prom --frames $Frames
+Remove-Item Env:BOOT_DUMP_PAPER -ErrorAction SilentlyContinue
+Remove-Item Env:BOOT_DUMP_BORDER -ErrorAction SilentlyContinue
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $reference | Select-String -Pattern '^(state|cpu|module)' | ForEach-Object { $_.Line } |
     Set-Content -Encoding ascii build/boot-reference.txt
 
 $diff = Compare-Object (Get-Content build/boot-reference.txt) (Get-Content build/boot-native.txt)
-if ($null -eq $diff) {
-    "boot differential: $Frames frames, the machine is the reference's"
+$paper = (Get-FileHash build/boot-reference-paper.bin).Hash -eq (Get-FileHash build/boot-native-paper.bin).Hash
+$border = (Get-FileHash build/boot-reference-border.bin).Hash -eq (Get-FileHash build/boot-native-border.bin).Hash
+if ($null -eq $diff -and $paper -and $border) {
+    "boot differential: $Frames frames, the machine is the reference's (state, paper and border)"
     exit 0
 }
-"boot differential: the machines differ"
+"boot differential: the machines differ (state $($null -eq $diff), paper $paper, border $border)"
 "--- reference:"; Get-Content build/boot-reference.txt
 "--- native:"; Get-Content build/boot-native.txt
 exit 1

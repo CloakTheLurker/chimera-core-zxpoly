@@ -94,7 +94,7 @@ Built and tested:
   cycles), `ModuleMemory` (the bank table, the register window, the write mask),
   `Module` (registers, 7FFD, local reset/INT/NMI, halt detection),
   `Board` (the 512K, the ROM, the scheduler, the port dispatch, the frame).
-- `core/tests/test_board.cpp` - fourteen tests, each of which fails on a
+- `core/tests/test_board.cpp` - eighteen tests, each of which fails on a
   plausible wrong implementation: power-on state, instruction timing against the
   frame counter, the step-order table, parked slaves, the wait line latched per
   iteration, halt notification, the register window, the mapped-CPU read/write
@@ -110,9 +110,10 @@ for a port nothing drives, which is what an idle ZX bus reads.
 
 ## Open questions for the next milestone
 
-- The video modes (4, 5, 6, 7 and 0-3) share one 512x384 buffer; the reference's
-  per-T-state border painting and its flash timing have to be read out of
-  `VideoController` before the picture can be compared.
+- The sound: the beeper and the AY have to be read out of the reference's
+  `Beeper`/`TurboSound` and driven by the same T-state clock the border uses.
+  Port 0xFE's beeper bits are already latched with the border; the AY ports and
+  the mixer are not.
 - Whether to adopt the reference's per-prefix stepping. The boot now agrees
   everywhere except the two stale stack bytes the different step granularity
   leaves, and those are harmless because the platform's protocol synchronises on
@@ -120,6 +121,8 @@ for a port nothing drives, which is what an idle ZX bus reads.
   instruction-level cadence itself, and then revisit the signal sampling: the
   reference samples INT and NMI at prefix boundaries, which is why this port
   chose whole instructions in the first place.
+- The paper is a frame-end snapshot (see milestone 3); render it line by line as
+  the beam passes if a snapshot turns out to rewrite the screen mid-frame.
 
 ## 2026-11-17 - milestone 0: the package (after milestone 1)
 
@@ -212,8 +215,10 @@ interrupt lands after an instruction; this port now does the same, and a halted
 CPU spends its halt cycle before the interrupt.
 
 `tools/boot-oracle` is the reference machine booted headless (JDK 22 or newer,
-its own jar), driven with the wall clock removed: run until the frame's
-T-states, then one step with the interrupt tick. It prints the same state as
+its own jar), driven with the wall clock turned into a pulse per frame: run until
+the frame's T-states, then one step that carries the interrupt, the T-state
+interrupt and the wall-clock pulse, which is what the emulator's own loop passes
+and what advances the flash counter. It prints the same state as
 `waterbox/run-native --dump-state`: every CPU's registers, the module ports and
 a hash of the 512K. RAM is filled with this core's fixed sequence and 3D00 is
 forced to 0 first, because the reference starts both from an unseeded state.
@@ -292,3 +297,61 @@ the reference's when both use the same sequence, and `run-native`'s FNV seed was
 a digit short (1469598103934665603 instead of ...6037), which made every RAM hash
 it printed wrong. Both are corrected; the CPU differential's hashes were
 already right.
+
+## 2026-11-17 - milestone 3: the picture
+
+The picture is the machine's own, ported from `VideoController` and
+`TimingProfile`:
+
+- **The paper** is 512x384: the ZX screen's 256x192 pixels, each drawn as a 2x2
+  block. Eight modes, which the ROM or a snapshot selects through 3D00 bits 2-4:
+  modes 0-3 show one module's ordinary ULA screen with its own attributes; mode
+  4 (and 5, which the reference also renders as 4) combines the four modules'
+  pixels into the sixteen-colour palette (module 3 is the bright bit, module 0
+  red, 1 green, 2 blue); mode 5 puts the four modules, each with its own
+  attribute, in the four quadrants of every doubled pixel; mode 6 is flat where
+  module 0's ink and paper are the same and combines otherwise; mode 7 puts the
+  four modules in the quadrants while module 0's flash bit is clear, and
+  combines or goes flat when it is set.
+- **The border** is a raster of one pixel per T-state, 224 T-states by 320
+  lines. It is painted per scheduler iteration for the master's T-states of the
+  frame, with the colour a port 0xFE write latched: the write takes effect from
+  the T-state of its strobe, which the vendored core reports four T-states later
+  (`tact`), so the change lands `tact - 4` into the step.
+- **The picture** is the paper centred in a 64-pixel border: a 640x512 window
+  into the border raster of 16 T-states on each side (4 pixels per T-state) and
+  32 raster lines above and below (2 rows per line), from the owner's fixed
+  picture size. The reference's own full border would be 768x608; a core cannot
+  change its picture size, so this is the centred crop.
+- **The flash** flips every 25 frame ticks, at the tick and before the
+  interrupt's instruction (`Motherboard.step` counts the wall clock before it
+  steps the CPUs).
+
+Measured against the reference, which now also dumps the 512x384 paper and the
+224x320 border raster (`BOOT_DUMP_PAPER`, `BOOT_DUMP_BORDER`):
+
+- the **border is byte-identical** at 1, 5, 20, 25, 100, 210, 355, 375, 400,
+  500 and 1000 frames: all 71,680 pixels;
+- the **paper is byte-identical** at the same frames in the mode the ROM runs
+  (ZX48 CPU0), and, when both machines render the same frame's memory in each
+  mode (`--render-mode` / `BOOT_RENDER_MODE`), byte-identical in **all eight
+  modes** at frames 375 (flash on) and 400 and 1000 (flash off);
+- the boot differential script now compares the state, the paper and the border
+  and passes at 2 and 210 frames; the gate's three legs pass with the real
+  picture in both flavors; `meson test` passes its three suites, and the board
+  tests are 18, four of them new for the video.
+
+The picture at frame 400 is the ROM's own test menu ("-= TEST ROM v 1.05 =-",
+the six checks with their OK marks, "PRESS ANY KEY TO VIDEO TEST").
+
+Two things this leaves:
+
+- **The paper is a frame-end snapshot.** The reference's UI renders it in pieces
+  as it repaints (and in alternating half-lines in its interlace option); a frame
+  here is one call, so the paper is rendered once, from the memory the frame
+  leaves behind. A game that rewrites the screen mid-frame would tear there and
+  not here. The boot does not; rendering each paper line as the beam passes it
+  (the reference's `syncUpdateBuffer` with a line range) is the change if a
+  snapshot ever shows the difference.
+- The keyboard matrix has no key in it yet: the ROM's "PRESS ANY KEY TO VIDEO
+  TEST" cannot be answered until the input milestone fills `Video`'s rows.

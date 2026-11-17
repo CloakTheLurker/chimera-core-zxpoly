@@ -9,25 +9,6 @@
 namespace wbxcore
 {
 
-namespace
-{
-
-// The platform's sixteen colours as BGRA words (VideoController.PALETTE_ZXPOLY,
-// which is ARGB; on a little-endian machine the word's bytes come out B,G,R,A).
-const std::uint32_t kPalette[16] = {
-	0xFF000000, 0xFF0000BE, 0xFFBE0000, 0xFFBE00BE,
-	0xFF00BE00, 0xFF00BEBE, 0xFFBEBE00, 0xFFBEBEBE,
-	0xFF000000, 0xFF0000FF, 0xFFFF0000, 0xFFFF00FF,
-	0xFF00FF00, 0xFF00FFFF, 0xFFFFFF00, 0xFFFFFFFF,
-};
-
-constexpr int kPaperWidth = 512;
-constexpr int kPaperHeight = 384;
-constexpr int kPaperX = (640 - kPaperWidth) / 2;
-constexpr int kPaperY = (512 - kPaperHeight) / 2;
-
-} // namespace
-
 Machine::Machine() : board_(), frames_(0), buttons_(0)
 {
 	std::memset(video_, 0, sizeof video_);  // the border: black
@@ -81,15 +62,9 @@ int Machine::MixAudio(std::int16_t* out, int max_pairs) const
 
 void Machine::Paint()
 {
-	// No picture yet: the paper field cycles through the platform's colours so a
-	// frame is visibly a frame, and the gate can tell one frame from the next.
-	// It is replaced by the machine's own framebuffer in milestone 3.
-	const std::uint32_t colour = kPalette[frames_ & 15];
-	for(int y = 0; y < kPaperHeight; ++y)
-	{
-		std::uint32_t* row = video_ + (kPaperY + y) * kVideoWidth + kPaperX;
-		for(int x = 0; x < kPaperWidth; ++x) row[x] = colour;
-	}
+	// The board's picture: the 512x384 paper centred in the border raster, as
+	// the engine's 640x512 BGRA frame.
+	board_.video().Compose(video_);
 }
 
 } // namespace wbxcore

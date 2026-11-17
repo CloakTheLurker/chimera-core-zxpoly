@@ -29,6 +29,7 @@
 #include <memory>
 
 #include "cpu.h"
+#include "video.h"
 
 namespace zxpoly
 {
@@ -248,6 +249,14 @@ public:
 	bool SlaveWait() const { return (port3d00_ & k3D00WaitRelease) == 0; }
 	void Set3D00(u8 value, bool force);
 
+	Video& video() { return video_; }
+	const Video& video() const { return video_; }
+
+	/** The paper from the modules' current screen pages. RunFrame does this at
+	 * the frame's end; a caller that changes the video mode afterwards (the
+	 * differential harness) renders it again here. */
+	void RenderPaper();
+
 	u8 ReadPort(int module, u16 port, int tact);
 	void WritePort(int module, u16 port, u8 value, int tact);
 
@@ -328,7 +337,7 @@ public:
 private:
 	void OnHaltDetected(int module);
 	u8 ReadBusIo(int module, u16 port);
-	void WriteBusIo(int module, u16 port, u8 value);
+	void WriteBusIo(int module, u16 port, u8 value, int tact);
 	void DeviceWrite(int reader, u16 port, u8 value);
 
 	u8 ram_[kRamSize] = {};
@@ -367,6 +376,8 @@ private:
 
 	void RecordPort(int module, u16 port, u8 value, bool write);
 	void TraceIteration();
+
+	Video video_;
 };
 
 } // namespace zxpoly

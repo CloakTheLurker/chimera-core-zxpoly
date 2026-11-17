@@ -1,10 +1,10 @@
 /* waterbox/machine.h - the machine both the guest ABI and the native harness drive.
  *
- * Milestone 0: the board and the CPU are real, the picture is a placeholder and
- * the sound is silence. What the adapter promises is the shape of the machine
- * (one frame per call, a fixed 640x512 picture, 903 stereo pairs per frame, the
- * 512K as memory), so the package, the declarations and the guest ABI can be
- * built and checked before the video and the sound exist.
+ * Milestone 3: the board, the CPU and the picture are real; the sound is
+ * silence. What the adapter promises is the shape of the machine (one frame per
+ * call, a fixed 640x512 picture, 903 stereo pairs per frame, the 512K as
+ * memory), so the package, the declarations and the guest ABI can be built and
+ * checked while the sound is still missing.
  */
 #pragma once
 

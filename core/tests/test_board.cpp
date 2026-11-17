@@ -19,7 +19,11 @@
  *   - register 0 selects the 64K heap a module works in;
  *   - the two status ports carry what the reference puts in them;
  *   - port 0xFE reads the keyboard matrix the way the reference's keyboard
- *     does, and the border bit does not appear in it.
+ *     does, and the border bit does not appear in it;
+ *   - a port 0xFE write paints the border from the T-state of its strobe;
+ *   - the paper renders one module's ULA screen and the four-module composite
+ *     modes the way the reference's VideoController does;
+ *   - the 640x512 picture is the paper centred in the border raster.
  *
  * They are written against the reference's behaviour, not against whatever the
  * code happens to do: each one would fail on a plausible wrong implementation.
@@ -436,9 +440,119 @@ void TestNmiOutlivesWait()
 	CHECK(board.ReadRam(m1.HeapAddress(0xFFFF)) == 0x80);
 }
 
-void TestKeyboardPort()
+void TestBorderRaster()
 {
 	Board board;
+	Settle(board);
+	Module& m0 = board.ModuleAt(0);
+	Nops(board, m0, 0x8000, 0x40);
+	Load(board, m0, 0x8000, {0xD3, 0xFE});  // OUT (0xFE),A: border and beeper
+	m0.cpu().SetAF(0x0200);                  // A = 2: red
+	m0.cpu().SetPC(0x8000);
+
+	const int start = board.FrameCounter();
+	board.Iterate(false);
+	CHECK(board.video().PortFe() == 0x02);
+	// The write strobes inside the I/O cycle, seven T-states into the eleven the
+	// instruction takes: the span before it keeps the old colour, the rest takes
+	// the new one (VideoController.latchBorderIo -> paintBorderTstates).
+	for(int t = start; t < start + 7; ++t) CHECK(board.video().Border()[t] == 0xFF000000);
+	for(int t = start + 7; t < start + 11; ++t) CHECK(board.video().Border()[t] == 0xFFBE0000);
+	CHECK(board.video().Border()[start + 11] == 0xFF000000);
+}
+
+void TestPaperZx48()
+{
+	Board board;
+	Settle(board);
+	Module& m0 = board.ModuleAt(0);
+
+	// The first pixel of the first line is ink; the attribute is white ink (7)
+	// on black paper (0), so the pixel is white and the rest of the byte black.
+	board.WriteRam(m0.HeapOffset() + 0x14000, 0x80);
+	board.WriteRam(m0.HeapOffset() + 0x14000 + 0x1800, 0x07);
+	CHECK(board.video().Mode() == kVideoZx48Cpu0);
+	board.RenderPaper();
+
+	const u32* paper = board.video().Paper();
+	// One ZX pixel is a 2x2 block of the 512x384 paper.
+	CHECK(paper[0] == 0xFFBEBEBE);
+	CHECK(paper[1] == 0xFFBEBEBE);
+	CHECK(paper[Video::kPaperWidth] == 0xFFBEBEBE);
+	CHECK(paper[Video::kPaperWidth + 1] == 0xFFBEBEBE);
+	CHECK(paper[2] == 0xFF000000);
+}
+
+void TestPaperPolyMode()
+{
+	Board board;
+	Settle(board);
+	Module& m0 = board.ModuleAt(0);
+	Module& m1 = board.ModuleAt(1);
+
+	// A clean screen on all four modules: only modules 0 and 1 have the first
+	// pixel set, and their attributes are white ink on black paper. Modules 2
+	// and 3 have the pixel clear and a black attribute.
+	Module* modules[4] = {&m0, &m1, &board.ModuleAt(2), &board.ModuleAt(3)};
+	for(int m = 0; m < 4; ++m)
+	{
+		board.WriteRam(modules[m]->HeapOffset() + 0x14000, m < 2 ? 0x80 : 0x00);
+		board.WriteRam(modules[m]->HeapOffset() + 0x14000 + 0x1800, m < 2 ? 0x07 : 0x00);
+	}
+
+	// In the plain composite mode the four top bits are the palette index:
+	// 4 | 2 = 6, yellow.
+	board.Set3D00(static_cast<u8>(kVideoZxPoly256 << k3D00VideoShift), true);
+	CHECK(board.video().Mode() == kVideoZxPoly256);
+	board.RenderPaper();
+	CHECK(board.video().Paper()[0] == 0xFFBEBE00);
+
+	// And mode 5 tiles the four modules into the four quadrants of the doubled
+	// pixel, each with its own attribute: modules 0 and 1 white, 2 and 3 black.
+	board.Set3D00(static_cast<u8>(kVideoZxPoly512 << k3D00VideoShift), true);
+	board.RenderPaper();
+	CHECK(board.video().Paper()[0] == 0xFFBEBEBE);
+	CHECK(board.video().Paper()[1] == 0xFFBEBEBE);
+	CHECK(board.video().Paper()[Video::kPaperWidth] == 0xFF000000);
+	CHECK(board.video().Paper()[Video::kPaperWidth + 1] == 0xFF000000);
+}
+
+void TestPicture()
+{
+	Board board;
+	Settle(board);
+	Module& m0 = board.ModuleAt(0);
+	Nops(board, m0, 0x8000, 0x40);
+	Load(board, m0, 0x8000, {0xD3, 0xFE});
+	m0.cpu().SetAF(0x0200);  // red border, from the first painted T-state
+	m0.cpu().SetPC(0x8000);
+
+	// A clean screen page: black paper, white ink, one pixel on at (0,0).
+	for(int i = 0; i < 0x1800; ++i) board.WriteRam(m0.HeapOffset() + 0x14000 + i, 0);
+	for(int i = 0; i < 0x0300; ++i) board.WriteRam(m0.HeapOffset() + 0x14000 + 0x1800 + i, 0x07);
+	board.WriteRam(m0.HeapOffset() + 0x14000, 0x80);
+
+	board.RunFrame();
+
+	static u32 picture[Video::kPictureWidth * Video::kPictureHeight];
+	board.video().Compose(picture);
+
+	// The paper is centred: its first pixel at (64,64), doubled.
+	CHECK(picture[64 * Video::kPictureWidth + 64] == 0xFFBEBEBE);
+	CHECK(picture[64 * Video::kPictureWidth + 65] == 0xFFBEBEBE);
+	CHECK(picture[64 * Video::kPictureWidth + 66] == 0xFF000000);
+	// The border is the colour the beam painted, all around.
+	CHECK(picture[0] == 0xFFBE0000);
+	CHECK(picture[63 * Video::kPictureWidth + 63] == 0xFFBE0000);
+	CHECK(picture[64 * Video::kPictureWidth + 576] == 0xFFBE0000);
+	CHECK(picture[(Video::kPictureHeight - 1) * Video::kPictureWidth + Video::kPictureWidth - 1]
+		== 0xFFBE0000);
+	// And the paper's last column is inside the paper, not the border.
+	CHECK(picture[64 * Video::kPictureWidth + 575] == 0xFF000000);
+}
+
+void TestKeyboardPort()
+{	Board board;
 	Settle(board);
 
 	// No key pressed: the five key bits are 1, bits 5 and 7 too, and the tape
@@ -492,6 +606,10 @@ int main()
 	TestHeapSelect();
 	TestWaitLatchedAtIterationStart();
 	TestNmiOutlivesWait();
+	TestBorderRaster();
+	TestPaperZx48();
+	TestPaperPolyMode();
+	TestPicture();
 	TestKeyboardPort();
 	TestStatusPorts();
 

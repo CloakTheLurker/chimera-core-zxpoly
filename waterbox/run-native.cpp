@@ -53,6 +53,9 @@ int main(int argc, char** argv)
 	bool no_int = false;
 	bool ram_pages = false;
 	const char* dump_ram = nullptr;
+	const char* dump_paper = nullptr;
+	const char* dump_border = nullptr;
+	int render_mode = -1;
 	int watch_addr = -1;
 	int iterations = -1;
 	long long until_tstates = -1;
@@ -77,6 +80,10 @@ int main(int argc, char** argv)
 		else if(std::strcmp(argv[i], "--no-int") == 0) no_int = true;
 		else if(std::strcmp(argv[i], "--ram-pages") == 0) ram_pages = true;
 		else if(std::strcmp(argv[i], "--dump-ram") == 0 && i + 1 < argc) dump_ram = argv[++i];
+		else if(std::strcmp(argv[i], "--dump-paper") == 0 && i + 1 < argc) dump_paper = argv[++i];
+		else if(std::strcmp(argv[i], "--dump-border") == 0 && i + 1 < argc) dump_border = argv[++i];
+		else if(std::strcmp(argv[i], "--render-mode") == 0 && i + 1 < argc)
+			render_mode = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--watch-addr") == 0 && i + 1 < argc)
 			watch_addr = static_cast<int>(std::strtol(argv[++i], nullptr, 16));
 		else if(std::strcmp(argv[i], "--iterations") == 0 && i + 1 < argc) iterations = std::atoi(argv[++i]);
@@ -123,7 +130,7 @@ int main(int argc, char** argv)
 				" [--dump-last] [--dump-state] [--port-trace] [--trace-from F] [--trace-frames]"
 				" [--no-int] [--iterations N] [--until-tstates T] [--until-pc HEX]"
 				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--ram-pages] [--dump-ram FILE]"
-				" [--watch-addr HEX]");
+				" [--dump-paper FILE] [--dump-border FILE] [--render-mode N] [--watch-addr HEX]");
 			return 0;
 		}
 	}
@@ -220,9 +227,11 @@ int main(int argc, char** argv)
 		zxpoly::Board& board = machine.Board();
 		std::uint64_t ram = 14695981039346656037ull;
 		ram = Fnv1a(board.Ram(), static_cast<std::size_t>(zxpoly::kRamSize), ram);
-		std::printf("state frames=%d tstates=%llu ram=%016llx frameCounter=%d board3D00=%02X mapped=%d\n", frames,
+		std::printf("state frames=%d tstates=%llu ram=%016llx frameCounter=%d board3D00=%02X mapped=%d"
+			" flash=%d mode=%d\n", frames,
 			static_cast<unsigned long long>(tstates), static_cast<unsigned long long>(ram),
-			board.FrameCounter(), board.Port3D00(), board.MappedCpu());
+			board.FrameCounter(), board.Port3D00(), board.MappedCpu(),
+			board.FlashActive() ? 1 : 0, board.video().Mode());
 		for(int i = 0; i < zxpoly::kModuleCount; ++i)
 		{
 			zxpoly::Module& m = board.ModuleAt(i);
@@ -234,6 +243,16 @@ int main(int argc, char** argv)
 			std::printf("module%d p7ffd=%02X regs=%02X,%02X,%02X,%02X heap=%06X\n", i, m.P7ffd(),
 				m.Reg(0), m.Reg(1), m.Reg(2), m.Reg(3), static_cast<unsigned>(m.HeapOffset()));
 		}
+	}
+
+	if(render_mode >= 0)
+	{
+		// The comparison harness renders the paper the frame ended with in one
+		// chosen video mode, whatever the ROM set (the reference's
+		// setVideoMode does the same before its own render).
+		machine.Board().video().SetMode(render_mode);
+		machine.Board().RenderPaper();
+		machine.Board().video().Compose(machine.Video());
 	}
 
 	if(ram_pages)
@@ -255,6 +274,28 @@ int main(int argc, char** argv)
 		if(f != nullptr)
 		{
 			std::fwrite(machine.Board().Ram(), 1, zxpoly::kRamSize, f);
+			std::fclose(f);
+		}
+	}
+
+	if(dump_paper != nullptr)
+	{
+		FILE* f = std::fopen(dump_paper, "wb");
+		if(f != nullptr)
+		{
+			std::fwrite(machine.Board().video().Paper(), sizeof(std::uint32_t),
+				static_cast<size_t>(zxpoly::Video::kPaperWidth) * zxpoly::Video::kPaperHeight, f);
+			std::fclose(f);
+		}
+	}
+
+	if(dump_border != nullptr)
+	{
+		FILE* f = std::fopen(dump_border, "wb");
+		if(f != nullptr)
+		{
+			std::fwrite(machine.Board().video().Border(), sizeof(std::uint32_t),
+				static_cast<size_t>(zxpoly::Video::kRasterTacts) * zxpoly::Video::kRasterLines, f);
 			std::fclose(f);
 		}
 	}

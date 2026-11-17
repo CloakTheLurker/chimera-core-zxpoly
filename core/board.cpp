@@ -357,6 +357,7 @@ void Board::PowerOn()
 
 	for(auto& m : modules_) m->SystemReset();
 
+	video_.Reset();
 	port3d00_ = 0;
 	common_nmi_ = false;
 	local_reset_for_all_ = false;
@@ -413,6 +414,9 @@ void Board::Iterate(bool int_triggered)
 		for(auto& m : modules_) m->PrepareWaitSignal(slave_wait);
 	}
 
+	// The beam's position and colour for this iteration (Video.preStep).
+	video_.BeginStep(frame_counter_, signal_reset);
+
 	bool halted[kModuleCount] = {false, false, false, false};
 
 	// The step order is the table Motherboard.step uses, chosen by the low two
@@ -443,7 +447,9 @@ void Board::Iterate(bool int_triggered)
 	}
 	common_nmi_ = false;
 
-	frame_counter_ += modules_[0]->LastSpent();
+	const int spent = modules_[0]->LastSpent();
+	frame_counter_ += spent;
+	video_.EndStep(spent);
 
 	if(!Port3D00Locked())
 	{
@@ -500,13 +506,30 @@ void Board::RunFrame()
 	// for one iteration, once. Motherboard.startNewFrame does the same from the
 	// host timer, and frameIntTriggered keeps it to one delivery.
 	frame_counter_ = 0;
-	Iterate(true);
-
+	// The flash state flips at the tick, before the interrupt's instruction
+	// (Motherboard.step counts the wall-clock tick before it steps the CPUs).
 	if(++int_counter_ >= 25)
 	{
 		int_counter_ = 0;
 		flash_ = !flash_;
 	}
+	Iterate(true);
+
+	// The frame's paper, from the memory it ends with. The reference's UI
+	// renders the paper from the modules' screen pages as it repaints; a frame's
+	// picture is the memory that frame leaves behind.
+	RenderPaper();
+}
+
+void Board::RenderPaper()
+{
+	int vram[kModuleCount];
+	for(int i = 0; i < kModuleCount; ++i)
+	{
+		const Module& m = *modules_[i];
+		vram[i] = m.HeapOffset() + ((m.P7ffd() & k7FFDScreen) != 0 ? 0x1C000 : 0x14000);
+	}
+	video_.RenderPaper(ram_, vram, flash_);
 }
 
 void Board::RunTStates(int tstates)
@@ -538,12 +561,13 @@ void Board::Set3D00(u8 value, bool force)
 {
 	if(!force && Port3D00Locked()) return;
 	port3d00_ = value;
+	// The video mode is bits 2-4 (Motherboard.set3D00 -> video.setVideoMode).
+	video_.SetMode((value >> k3D00VideoShift) & 7);
 	if(value & k3D00Reset)
 	{
 		for(auto& m : modules_) m->PrepareLocalReset();
 		local_reset_for_all_ = true;
 	}
-	// The video mode is (value >> 2) & 7: it is read by the video in milestone 3.
 }
 
 u8 Board::ReadPort(int module, u16 port, int)
@@ -623,7 +647,7 @@ u8 Board::KeyboardValue(u16 port) const
 	return static_cast<u8>(result | 0xA0);
 }
 
-void Board::WritePort(int module, u16 port, u8 value, int)
+void Board::WritePort(int module, u16 port, u8 value, int tact)
 {
 	Module& m = *modules_[module];
 	if((m.Reg(0) & kReg0IoWriteDisabled) != 0 && port != kPort7FFD) return;
@@ -635,7 +659,7 @@ void Board::WritePort(int module, u16 port, u8 value, int)
 		// applying it to itself (ZXPOLY_wREG1_WRITE_MAPPED_IO_7FFD).
 		if(module == 0 && MappedCpu() != 0 && (m.Reg(1) & kReg1WriteMappedIo7FFD) != 0)
 		{
-			WriteBusIo(module, port, value);
+			WriteBusIo(module, port, value, tact);
 		}
 		else
 		{
@@ -644,10 +668,10 @@ void Board::WritePort(int module, u16 port, u8 value, int)
 		return;
 	}
 
-	WriteBusIo(module, port, value);
+	WriteBusIo(module, port, value, tact);
 }
 
-void Board::WriteBusIo(int module, u16 port, u8 value)
+void Board::WriteBusIo(int module, u16 port, u8 value, int tact)
 {
 	if(module == 0)
 	{
@@ -668,6 +692,9 @@ void Board::WriteBusIo(int module, u16 port, u8 value)
 		}
 	}
 	if(port_trace_on_) RecordPort(module, port, value, true);
+	// Every device sees the write. The video takes the border and beeper latch
+	// from port 0xFE (VideoController.writeIo), whichever module wrote it.
+	if((port & 0xFF) == (kPortFe & 0xFF)) video_.LatchBorder(value, tact);
 	DeviceWrite(module, port, value);
 }
 

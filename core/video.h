@@ -1,0 +1,103 @@
+/* core/video.h - the picture: the paper and the border raster.
+ *
+ * The structure follows the reference's VideoController and TimingProfile
+ * (Pentagon 128 profile):
+ *
+ *   - the paper is a 512x384 image: the ZX screen's 256x192 pixels, each drawn
+ *     as a 2x2 block. In ZX-Poly modes 4-7 one pixel's colour is built from the
+ *     four modules' pixels (module 3 is bit 3, module 0 bit 2, module 1 bit 1,
+ *     module 2 bit 0 of the sixteen-colour palette); modes 0-3 show one
+ *     module's ordinary ULA screen;
+ *   - the border is a raster of one pixel per T-state: 224 T-states per line,
+ *     320 lines per frame (71,680 pixels). It is painted as the frame runs, so
+ *     a border written at a given T-state shows at that position. The Pentagon
+ *     profile has no ULA phase and no border raster shift, so the raster index
+ *     is the frame counter itself;
+ *   - the picture the core reports is 640x512: the paper centred in a 64-pixel
+ *     border. That window is 16 T-states of border on each side (4 picture
+ *     pixels per T-state) and 32 raster lines above and below (2 picture rows
+ *     per line) - the owner's fixed picture size, a crop of the reference's
+ *     full border.
+ *
+ * The colour words are ARGB as in the reference (PALETTE_ZXPOLY); written into
+ * a little-endian u32 buffer their bytes come out B,G,R,A, which is what the
+ * engine's picture wants.
+ */
+#pragma once
+
+#include "zxpoly.h"
+
+namespace zxpoly
+{
+
+class Video
+{
+public:
+	static constexpr int kPaperWidth = 512;    // 256 ZX pixels, doubled
+	static constexpr int kPaperHeight = 384;   // 192 ZX lines, doubled
+	static constexpr int kPictureWidth = 640;
+	static constexpr int kPictureHeight = 512;
+
+	static constexpr int kRasterTacts = 224;   // T-states per raster line
+	static constexpr int kRasterLines = 320;   // raster lines per frame
+	static constexpr int kPaperX = (kPictureWidth - kPaperWidth) / 2;    // 64
+	static constexpr int kPaperY = (kPictureHeight - kPaperHeight) / 2;  // 64
+	// The visible window: 640-512 = 128 pixels of border, 64 per side, at 4
+	// pixels per T-state (16 T-states) and 2 rows per raster line (32 lines).
+	static constexpr int kBorderTacts = 16;
+	static constexpr int kBorderLines = 32;
+	// The paper starts at T-state 68 of a line and raster line 80 (the Pentagon
+	// profile's 16 hblank + 16 hsync + 36 left border, and 16 vsync + 64 top).
+	static constexpr int kPaperFirstTact = 68;
+	static constexpr int kPaperFirstLine = 80;
+	static constexpr int kFirstBorderTact = kPaperFirstTact - kBorderTacts;    // 52
+	static constexpr int kFirstBorderLine = kPaperFirstLine - kBorderLines;    // 48
+
+	Video();
+
+	/** Power on / reset: black border, no latch, mode 0. */
+	void Reset();
+
+	int Mode() const { return mode_; }
+	void SetMode(int mode) { mode_ = mode; }
+
+	// ---- the beam, once per scheduler iteration. The reference's preStep
+	// takes the colour and the step start; its postStep paints the span of the
+	// master's T-states, with a port 0xFE write taking effect from the T-state
+	// the strobe happened at.
+	void BeginStep(int frame_counter, bool signal_reset);
+	void EndStep(int spent);
+
+	/** A write to port 0xFE (any module, when it reaches the devices). tact is
+	 * the CPU's T-state count at the I/O cycle, which the vendored core reports
+	 * after the cycle's four T-states; the strobe is in the cycle. */
+	void LatchBorder(u8 value, int tact);
+
+	/** The paper, from the modules' screen pages. vram_offset[m] is the flat
+	 * RAM offset of module m's current screen page (heap + 0x14000 or 0x1C000,
+	 * ZxPolyModule.readVideo). */
+	void RenderPaper(const u8* ram, const int* vram_offset, bool flash);
+
+	/** The 640x512 picture, as the palette's ARGB words written little-endian
+	 * (the bytes come out B,G,R,A, which is what the engine wants). */
+	void Compose(u32* out) const;
+
+	const u32* Paper() const { return paper_; }
+	const u32* Border() const { return border_; }
+	u8 PortFe() const { return port_fe_; }
+
+private:
+	u32 BorderRgb() const;
+
+	int step_start_ = -1;        // the frame counter at preStep
+	int border_change_t_ = -1;   // the T-state the port 0xFE write strobed at
+	u32 pre_border_rgb_ = 0;     // the colour before the write
+	u32 io_border_rgb_ = 0;      // the colour the write latched
+	u8 port_fe_ = 0;
+	int mode_ = kVideoZx48Cpu0;
+
+	u32 paper_[kPaperWidth * kPaperHeight] = {};
+	u32 border_[kRasterTacts * kRasterLines] = {};
+};
+
+} // namespace zxpoly
