@@ -110,17 +110,17 @@ for a port nothing drives, which is what an idle ZX bus reads.
 
 ## Open questions for the next milestone
 
-- The sound: the beeper and the AY have to be read out of the reference's
-  `Beeper`/`TurboSound` and driven by the same T-state clock the border uses.
-  Port 0xFE's beeper bits are already latched with the border; the AY ports and
-  the mixer are not.
-- Whether to adopt the reference's per-prefix stepping. The boot now agrees
-  everywhere except the two stale stack bytes the different step granularity
-  leaves, and those are harmless because the platform's protocol synchronises on
-  the halt handshake. Split prefixes only if a later comparison needs the
-  instruction-level cadence itself, and then revisit the signal sampling: the
-  reference samples INT and NMI at prefix boundaries, which is why this port
-  chose whole instructions in the first place.
+- The input: the keyboard matrix has 40 keys in six half-rows (the package's
+  button order), the Kempston joystick reads port 0x1F, and the ROM's keyboard
+  scan is in the boot already. The tape input (bit 6 of port 0xFE) stays clear
+  until there is a tape.
+- Whether to adopt the reference's per-prefix stepping. The boot, the picture and
+  the sound now agree everywhere except the few samples and bytes the different
+  step granularity leaves at frame cuts; the platform's protocol synchronises on
+  the halt handshake, so nothing functional depends on it. Split prefixes only if
+  a later comparison needs the instruction-level cadence itself, and then revisit
+  the signal sampling: the reference samples INT and NMI at prefix boundaries,
+  which is why this port chose whole instructions in the first place.
 - The paper is a frame-end snapshot (see milestone 3); render it line by line as
   the beam passes if a snapshot turns out to rewrite the screen mid-frame.
 
@@ -355,3 +355,62 @@ Two things this leaves:
   snapshot ever shows the difference.
 - The keyboard matrix has no key in it yet: the ROM's "PRESS ANY KEY TO VIDEO
   TEST" cannot be answered until the input milestone fills `Video`'s rows.
+
+## 2026-11-17 - milestone 4: the sound
+
+The sound is the machine's own, ported from `Beeper`, `TurboSoundNedoPc`,
+`Ay8910Chip`, `MixerUtilsABC`, `VolumeProfile` and `SndBufferContainer`:
+
+- **The channels**: the beeper (port 0xFE's speaker and tape-out bits through the
+  exponential volume profile), the first AY's three channels (AY A/B/C) and the
+  second AY's (TS A/B/C), eight in all. Every iteration, after the modules step,
+  the beeper's level is taken from the video's port 0xFE latch, both AY chips are
+  stepped by the master's T-states, and the mixer sums them: left = TS A + AY A,
+  right = TS C + AY C, middle = beeper + AY B + TS B at 0.7, scaled for five
+  0..255 channels.
+- **The samples**: 960 stereo pairs per frame at a nominal 48 kHz, which is the
+  reference's `SND_FREQ / 50`. The sample a level starts at is
+  round(tstates * 960 / 71680), so the core produces the reference's samples, not
+  a resampling of them; the package declares `rate: 48000` and
+  `samplesPerFrame: 960`, and the engine resamples 48 kHz for playback and
+  encoding. This replaces milestone 0's 903 pairs at 44.1 kHz, which was the
+  wrong model (71,680 T is 20.48 ms, not 20).
+- **The AY clock**: the chips are stepped with the master's *steps*, not its
+  instructions. The reference's Z80 fetches each prefix byte as a step of its own
+  (4 T-states), and an AY counter resets to 0 when it reaches its period rather
+  than subtracting it, so the grouping of the T-states changes the phase. A
+  17-T-state prefixed instruction therefore arrives as 4 + 13 there and as one
+  17-T-state step here, which moves a tone edge. `Module::Step` now reports the
+  split (4 T-states per prefix byte, 4 + 4 + the rest for an indexed CB
+  instruction) and the board feeds the AY in those pieces. Without it the same
+  test differed in 2,403 of 76,800 pairs; with it, 5.
+- **The AY reset phase**: the reference seeds the chips' counter phase from
+  `System.nanoTime()`, so its own runs differ from each other. The core starts the
+  counters at 0 (as with the RAM fill and 3D00), and the boot oracle sets the
+  reference's counters to 0 after its reset step, so the two can be compared.
+- **The low-pass filter** is off: it is a user option in the reference
+  (`LPF_ACTIVE`, default false) and a core has no such setting. The option's
+  filters are not ported.
+
+Measured with the new `tools/run-sound-differential.ps1` (and `.sh`), which
+drives both machines with `tools/sound-test.txt` - port writes at frame
+boundaries that toggle the beeper's speaker and tape-out bits and program both
+AY chips: tone periods, amplitudes, the envelope, the noise and the mixer:
+
+- **76,795 of 76,800 stereo pairs are identical** over 80 frames; the five that
+  are not are one sample from a boundary, at a tone edge the reference's
+  mid-instruction frame cut places on the other side of a sample. Over 200
+  frames, 55 pairs are one or two samples from a boundary and four pairs differ
+  by two samples, all at tone edges in the frames that follow a cut - the same
+  frame-cut departure the boot differential records. The tool counts a pair
+  within two samples of the reference's as the same waveform and fails on
+  anything else, so a real change in frequency, level or phase still shows.
+- `meson test` passes its three suites, the board tests are 21 (three new: an AY
+  chip's tone and register masks, TurboSound's two chips on the ports, and the
+  beeper's level, the mixer and the sample positions); the gate's three legs pass
+  with the sound in both flavors; the package still assembles (36 files) with the
+  new audio declaration and Chimera's contract test passes on it.
+
+What this leaves for the input milestone: the keyboard matrix (the ROM's "PRESS
+ANY KEY TO VIDEO TEST" cannot be answered yet), the Kempston joystick, and the
+tape input bit that the beeper's level already reserves.

@@ -1,0 +1,122 @@
+# sound-test.txt - the sound differential's port writes.
+#
+# Every line is "frame port value": the write happens after that frame, on both
+# the core (run-native --sound-script) and the boot oracle
+# (BOOT_SOUND_SCRIPT), so the two machines program the same ports at the same
+# frame boundaries without loading a program. The frame is decimal, the port
+# and the value are hex.
+#
+# FFFD selects a chip (FF chip 0, FE chip 1) or latches a register address;
+# BFFD writes the data register of the selected chip; 00FE is the beeper and
+# border port.
+#
+# AY registers: 0/1 tone A period, 2/3 tone B, 4/5 tone C, 6 noise, 7 mixer
+# (bits 0-2 tone off, bits 3-5 noise off), 8/9/10 amplitudes (bit 4 = envelope),
+# 11/12 envelope period, 13 envelope shape.
+
+# frame 0: chip 0 plays tone A at 0x100, loud; chip 1 plays tone B at 0x180
+0 FFFD FF
+0 FFFD 07
+0 BFFD 38
+0 FFFD 00
+0 BFFD 00
+0 FFFD 01
+0 BFFD 01
+0 FFFD 08
+0 BFFD 0F
+0 FFFD FE
+0 FFFD 07
+0 BFFD 38
+0 FFFD 02
+0 BFFD 80
+0 FFFD 03
+0 BFFD 01
+0 FFFD 09
+0 BFFD 0A
+
+# frame 10: chip 0 tone A an octave down; chip 1 louder
+10 FFFD FF
+10 FFFD 00
+10 BFFD 00
+10 FFFD 01
+10 BFFD 02
+10 FFFD FE
+10 FFFD 09
+10 BFFD 0F
+
+# frame 20: chip 0's channel A follows the envelope (decay); chip 1 plays C
+20 FFFD FF
+20 FFFD 08
+20 BFFD 10
+20 FFFD 0B
+20 BFFD 00
+20 FFFD 0C
+20 BFFD 04
+20 FFFD 0D
+20 BFFD 08
+20 FFFD FE
+20 FFFD 04
+20 BFFD 00
+20 FFFD 05
+20 BFFD 0A
+20 FFFD 0A
+20 BFFD 0C
+
+# frame 30: chip 0's channel A goes to noise; chip 1's C louder
+30 FFFD FF
+30 FFFD 07
+30 BFFD 31
+30 FFFD 06
+30 BFFD 08
+30 FFFD 08
+30 BFFD 0F
+30 FFFD FE
+30 FFFD 0A
+30 BFFD 0F
+
+# frame 40: the beeper's speaker bit on; chip 0 back to tone A
+40 00FE 10
+40 FFFD FF
+40 FFFD 07
+40 BFFD 38
+40 FFFD 00
+40 BFFD 00
+40 FFFD 01
+40 BFFD 01
+40 FFFD 08
+40 BFFD 0A
+
+# frame 50: the beeper's speaker off and tape-out on; chip 1's B on the envelope
+50 00FE 08
+50 FFFD FE
+50 FFFD 09
+50 BFFD 10
+50 FFFD 0B
+50 BFFD 00
+50 FFFD 0C
+50 BFFD 02
+50 FFFD 0D
+50 BFFD 04
+
+# frame 60: speaker and tape-out both on; chip 0's tone A lower
+60 00FE 18
+60 FFFD FF
+60 FFFD 00
+60 BFFD 00
+60 FFFD 01
+60 BFFD 04
+60 FFFD 08
+60 BFFD 08
+60 FFFD FE
+60 FFFD 0D
+60 BFFD 0E
+
+# frame 70: beeper silent; chip 1's oscillator back to a plain tone
+70 00FE 00
+70 FFFD FE
+70 FFFD 08
+70 BFFD 00
+70 FFFD 09
+70 BFFD 0C
+70 FFFD 0D
+70 BFFD 00

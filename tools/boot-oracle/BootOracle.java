@@ -21,6 +21,8 @@ import com.igormaznitsa.zxpoly.components.BoardMode;
 import com.igormaznitsa.zxpoly.components.Motherboard;
 import com.igormaznitsa.zxpoly.components.RomData;
 import com.igormaznitsa.zxpoly.components.ZxPolyModule;
+import com.igormaznitsa.zxpoly.components.sound.Beeper;
+import com.igormaznitsa.zxpoly.components.sound.TurboSoundNedoPc;
 import com.igormaznitsa.zxpoly.components.sound.VolumeProfile;
 import com.igormaznitsa.zxpoly.components.video.BorderWidth;
 import com.igormaznitsa.zxpoly.components.video.VirtualKeyboardLook;
@@ -120,7 +122,8 @@ public final class BootOracle {
                         + " [--iterations N] [--until-tstates T] [--until-pc HEX]");
                 System.out.println("env: BOOT_TRACE_FRAMES, BOOT_TRACE_T=FROM:TO, BOOT_ITER_TRACE=FROM:COUNT,"
                         + " BOOT_RAM_HEAPS, BOOT_DUMP_RAM=FILE, BOOT_DUMP_PAPER=FILE,"
-                        + " BOOT_DUMP_BORDER=FILE, BOOT_RENDER_MODE=N");
+                        + " BOOT_DUMP_BORDER=FILE, BOOT_RENDER_MODE=N, BOOT_DUMP_AUDIO=FILE,"
+                        + " BOOT_SOUND_SCRIPT=FILE");
                 return;
             }
         }
@@ -136,7 +139,7 @@ public final class BootOracle {
                 false,  // sync repaint
                 false,  // ACB sound scheme
                 false,  // Covox
-                false,  // TurboSound
+                true,   // TurboSound: the platform's two AY chips
                 false,  // no Kempston mouse: its device builds a java.awt.Robot, which a headless run cannot have
                 false,  // attribute port FF
                 VirtualKeyboardLook.DEFAULT.load(),
@@ -147,6 +150,27 @@ public final class BootOracle {
         board.getVideoController().init(false);
         board.set3D00(0, true);
         fillRam(board);
+
+        final String audioPath = System.getenv("BOOT_DUMP_AUDIO");
+        final AudioRecorder audio = audioPath == null ? null : installAudioRecorder(board, audioPath);
+        final String soundScript = System.getenv("BOOT_SOUND_SCRIPT");
+        final java.util.List<int[]> soundWrites = new java.util.ArrayList<>();
+        if (soundScript != null) {
+            for (final String line : Files.readAllLines(Path.of(soundScript))) {
+                final String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                    continue;
+                }
+                final String[] parts = trimmed.split("\\s+");
+                if (parts.length == 3) {
+                    soundWrites.add(new int[] {
+                        Integer.parseInt(parts[0], 10),
+                        Integer.parseInt(parts[1], 16),
+                        Integer.parseInt(parts[2], 16)});
+                }
+            }
+        }
+        boolean normalised = false;
 
         final int tstatesFrame = TimingProfile.PENTAGON128.tstatesFrame;
         final boolean traceFrames = System.getenv("BOOT_TRACE_FRAMES") != null;
@@ -213,6 +237,13 @@ public final class BootOracle {
             } else {
                 while (board.getFrameTiStates() < tstatesFrame) {
                     step(board, false);
+                    if (!normalised) {
+                        // The AY chips seed their counter phase from nanoTime;
+                        // the port starts it at 0, so the reference is set to the
+                        // same after its first (reset) step.
+                        normaliseAy(board);
+                        normalised = true;
+                    }
                     if (iteration >= iterFrom && iteration < iterFrom + iterCount) {
                         printIteration(board, iteration);
                     }
@@ -220,6 +251,11 @@ public final class BootOracle {
                 }
                 step(board, true);
                 ++iteration;
+            }
+            for (final int[] write : soundWrites) {
+                if (write[0] == frame) {
+                    board.writeBusIo(board.getModules()[0], write[1], write[2]);
+                }
             }
             if (traceFrames) {
                 System.out.printf("frame %d counter=%d 3D00=%02X%n", frame, board.getFrameTiStates(),
@@ -242,6 +278,9 @@ public final class BootOracle {
         }
 
         dump(board, frames, tstatesFrame);
+        if (audio != null) {
+            audio.dispose();
+        }
     }
 
     /** One scheduler iteration: what every CPU's PC is and where the frame is. */
@@ -384,5 +423,129 @@ public final class BootOracle {
                     modulePorts[4] & 0xFF,
                     (modulePorts[1] & 7) * 0x10000);
         }
+    }
+
+    /** The frame's samples as the reference's SndBufferContainer makes them:
+     * 960 per tick, a level holding from the sample the last step reached to the
+     * one this step reaches. It is installed as the beeper's WAV writer, which
+     * is the public hook that receives the same levels the sound line does and
+     * needs no audio device or thread. */
+    private static final class AudioRecorder implements Beeper.IWavWriter {
+        private static final int SAMPLES = 960;
+        private static final int FRAME_STATES = 71680;
+        private final java.io.OutputStream out;
+        private final int[] pairs = new int[SAMPLES * 2];
+        private int tstates;
+        private int last;
+        private int lastLeft;
+        private int lastRight;
+        private int frames;
+
+        AudioRecorder(final java.io.OutputStream out) {
+            this.out = out;
+        }
+
+        @Override
+        public void updateState(final boolean tiStatesInt, final boolean wallClockInt,
+                                final int spentTiStates, final int levelLeft, final int levelRight) {
+            lastLeft = levelLeft;
+            lastRight = levelRight;
+            if (spentTiStates > 0) {
+                tstates += spentTiStates;
+                final long index = (tstates * (long) SAMPLES + FRAME_STATES / 2L) / FRAME_STATES;
+                if (index >= 0 && index <= SAMPLES) {
+                    final int end = (int) index;
+                    for (int i = last; i < end; ++i) {
+                        pairs[i * 2] = levelLeft;
+                        pairs[i * 2 + 1] = levelRight;
+                    }
+                    if (end > last) {
+                        last = end;
+                    }
+                }
+            }
+            if (wallClockInt) {
+                flush();
+            }
+        }
+
+        private void flush() {
+            for (int i = last; i < SAMPLES; ++i) {
+                pairs[i * 2] = lastLeft;
+                pairs[i * 2 + 1] = lastRight;
+            }
+            final byte[] bytes = new byte[SAMPLES * 4];
+            for (int i = 0; i < SAMPLES; ++i) {
+                final int l = pairs[i * 2];
+                final int r = pairs[i * 2 + 1];
+                bytes[i * 4] = (byte) l;
+                bytes[i * 4 + 1] = (byte) (l >> 8);
+                bytes[i * 4 + 2] = (byte) r;
+                bytes[i * 4 + 3] = (byte) (r >> 8);
+            }
+            try {
+                out.write(bytes);
+            } catch (final java.io.IOException e) {
+                throw new RuntimeException(e);
+            }
+            tstates = 0;
+            last = 0;
+            ++frames;
+        }
+
+        @Override
+        public void dispose() {
+            try {
+                out.close();
+            } catch (final java.io.IOException e) {
+                throw new RuntimeException(e);
+            }
+        }
+    }
+
+    private static AudioRecorder installAudioRecorder(final Motherboard board, final String path)
+            throws Exception {
+        final AudioRecorder recorder = new AudioRecorder(
+                new java.io.BufferedOutputStream(new java.io.FileOutputStream(path)));
+        final java.lang.reflect.Field f = Beeper.class.getDeclaredField("activeWavWriter");
+        f.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        final java.util.concurrent.atomic.AtomicReference<Beeper.IWavWriter> ref =
+                (java.util.concurrent.atomic.AtomicReference<Beeper.IWavWriter>) f.get(board.getBeeper());
+        ref.set(recorder);
+        return recorder;
+    }
+
+    /** Ay8910Chip.reset seeds its counter phase from System.nanoTime(), so the
+     * reference's own runs differ; the port starts at 0, and this sets the
+     * reference's counters to the same value. The machine-cycle counter keeps
+     * what the reset step spent, as the port's does. */
+    private static void normaliseAy(final Motherboard board) throws Exception {
+        final TurboSoundNedoPc ts = board.findIoDevice(TurboSoundNedoPc.class);
+        if (ts == null) {
+            return;
+        }
+        for (final String chipName : new String[] {"chipAy0", "chipAy1"}) {
+            final Object chip = fieldOf(ts, chipName);
+            for (final String counter : new String[] {
+                "counterA", "counterB", "counterC", "counterE", "counterN"}) {
+                setIntField(chip, counter, 0);
+            }
+            setIntField(chip, "signalNcba", 0);
+            setIntField(chip, "rngReg", 1);
+        }
+    }
+
+    private static Object fieldOf(final Object o, final String name) throws Exception {
+        final java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
+    private static void setIntField(final Object o, final String name, final int value)
+            throws Exception {
+        final java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        f.setInt(o, value);
     }
 }

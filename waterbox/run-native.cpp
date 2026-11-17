@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 #include "machine.h"
 
@@ -55,6 +56,8 @@ int main(int argc, char** argv)
 	const char* dump_ram = nullptr;
 	const char* dump_paper = nullptr;
 	const char* dump_border = nullptr;
+	const char* dump_audio = nullptr;
+	const char* sound_script = nullptr;
 	int render_mode = -1;
 	int watch_addr = -1;
 	int iterations = -1;
@@ -82,6 +85,8 @@ int main(int argc, char** argv)
 		else if(std::strcmp(argv[i], "--dump-ram") == 0 && i + 1 < argc) dump_ram = argv[++i];
 		else if(std::strcmp(argv[i], "--dump-paper") == 0 && i + 1 < argc) dump_paper = argv[++i];
 		else if(std::strcmp(argv[i], "--dump-border") == 0 && i + 1 < argc) dump_border = argv[++i];
+		else if(std::strcmp(argv[i], "--dump-audio") == 0 && i + 1 < argc) dump_audio = argv[++i];
+		else if(std::strcmp(argv[i], "--sound-script") == 0 && i + 1 < argc) sound_script = argv[++i];
 		else if(std::strcmp(argv[i], "--render-mode") == 0 && i + 1 < argc)
 			render_mode = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--watch-addr") == 0 && i + 1 < argc)
@@ -130,7 +135,8 @@ int main(int argc, char** argv)
 				" [--dump-last] [--dump-state] [--port-trace] [--trace-from F] [--trace-frames]"
 				" [--no-int] [--iterations N] [--until-tstates T] [--until-pc HEX]"
 				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--ram-pages] [--dump-ram FILE]"
-				" [--dump-paper FILE] [--dump-border FILE] [--render-mode N] [--watch-addr HEX]");
+				" [--dump-paper FILE] [--dump-border FILE] [--dump-audio FILE]"
+				" [--sound-script FILE] [--render-mode N] [--watch-addr HEX]");
 			return 0;
 		}
 	}
@@ -141,6 +147,40 @@ int main(int argc, char** argv)
 	if(iter_from >= 0) machine.Board().StartIterationTrace(iter_from, iter_count);
 	if(trace_t_from >= 0) machine.Board().StartIterationTraceRange(trace_t_from, trace_t_to);
 	if(watch_addr >= 0) machine.Board().WatchRam(watch_addr);
+
+	// A sound test script: "frame port value" lines (decimal frame, hex port and
+	// value), each applied after that frame. The boot oracle reads the same file
+	// and writes the same ports at the same frame boundaries, so the two
+	// machines' sound can be compared without loading a program.
+	struct SoundWrite
+	{
+		int frame;
+		std::uint16_t port;
+		std::uint8_t value;
+	};
+	std::vector<SoundWrite> sound_writes;
+	if(sound_script != nullptr)
+	{
+		FILE* f = std::fopen(sound_script, "r");
+		if(f != nullptr)
+		{
+			char line[128];
+			while(std::fgets(line, sizeof line, f) != nullptr)
+			{
+				if(line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
+				int script_frame = 0;
+				unsigned port = 0;
+				unsigned value = 0;
+				if(std::sscanf(line, "%d %x %x", &script_frame, &port, &value) == 3)
+				{
+					sound_writes.push_back({script_frame, static_cast<std::uint16_t>(port),
+						static_cast<std::uint8_t>(value)});
+				}
+			}
+			std::fclose(f);
+		}
+	}
+	FILE* audio_file = dump_audio != nullptr ? std::fopen(dump_audio, "wb") : nullptr;
 
 	std::int16_t audio[wbxcore::Machine::kAudioPairsPerFrame * 2];
 	const std::uint64_t seed = 14695981039346656037ull;
@@ -207,7 +247,16 @@ int main(int argc, char** argv)
 		bhash = Fnv1a(machine.Video(), sizeof(std::uint32_t) * wbxcore::Machine::kVideoWidth
 			* wbxcore::Machine::kVideoHeight, bhash);
 		mhash = Fnv1a(audio, sizeof(std::int16_t) * 2 * static_cast<std::size_t>(pairs), mhash);
+		if(audio_file != nullptr)
+		{
+			std::fwrite(audio, sizeof(std::int16_t), static_cast<std::size_t>(pairs) * 2, audio_file);
+		}
+		for(const SoundWrite& w : sound_writes)
+		{
+			if(w.frame == frame) machine.Board().WritePort(0, w.port, w.value, 0);
+		}
 	}
+	if(audio_file != nullptr) std::fclose(audio_file);
 
 	const std::uint64_t tstates = no_int
 		? static_cast<std::uint64_t>(machine.Board().FrameCounter())

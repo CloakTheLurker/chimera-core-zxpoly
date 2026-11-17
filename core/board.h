@@ -29,6 +29,7 @@
 #include <memory>
 
 #include "cpu.h"
+#include "sound.h"
 #include "video.h"
 
 namespace zxpoly
@@ -148,6 +149,13 @@ public:
 
 	int LastSpent() const { return last_spent_; }
 
+	// The reference's Z80 fetches each prefix as a step of its own, and the
+	// sound chips are driven by the master's *steps*, so a prefixed instruction
+	// reaches them in pieces (4 T-states a prefix, then the rest). The board
+	// uses these for module 0; other modules always report one piece.
+	int StepSplitCount() const { return split_count_; }
+	int StepSplit(int index) const { return split_[index]; }
+
 	// ---- the module's written registers and paging
 	u8 Reg(int n) const { return regs_[n]; }
 	u8 P7ffd() const { return p7ffd_; }
@@ -174,6 +182,8 @@ public:
 
 private:
 	void Remap();
+	u8 PeekByte(u16 addr) const;
+	void BuildStepSplit(int prefixes);
 
 	Board& board_;
 	int index_;
@@ -198,6 +208,8 @@ private:
 	bool stop_address_wait_ = false;
 	bool wait_signal_ = false;
 	u16 last_m1_address_ = 0;
+	int split_[3] = {};
+	int split_count_ = 0;
 };
 
 // The board.
@@ -251,6 +263,9 @@ public:
 
 	Video& video() { return video_; }
 	const Video& video() const { return video_; }
+
+	Sound& sound() { return sound_; }
+	const Sound& sound() const { return sound_; }
 
 	/** The paper from the modules' current screen pages. RunFrame does this at
 	 * the frame's end; a caller that changes the video mode afterwards (the
@@ -378,6 +393,7 @@ private:
 	void TraceIteration();
 
 	Video video_;
+	Sound sound_;
 };
 
 } // namespace zxpoly

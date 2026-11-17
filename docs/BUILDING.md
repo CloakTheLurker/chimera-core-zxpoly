@@ -111,7 +111,6 @@ package.
 
 # What is not there yet
 
-- The sound is silence: milestone 4.
 - No snapshot is loaded yet: milestone 6. A `.zxp` can be put in the project's
   slot, but the core does not read it yet.
 - The input is declared and passed through, but nothing reads the keyboard or

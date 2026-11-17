@@ -56,7 +56,11 @@ std::uint64_t Machine::TStates() const
 int Machine::MixAudio(std::int16_t* out, int max_pairs) const
 {
 	const int pairs = max_pairs < kAudioPairsPerFrame ? max_pairs : kAudioPairsPerFrame;
-	if(pairs > 0) std::memset(out, 0, static_cast<size_t>(pairs) * 2 * sizeof(std::int16_t));
+	if(pairs > 0)
+	{
+		std::memcpy(out, board_.sound().Samples(),
+			static_cast<size_t>(pairs) * 2 * sizeof(std::int16_t));
+	}
 	return pairs;
 }
 

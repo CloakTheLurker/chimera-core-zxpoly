@@ -23,7 +23,11 @@
  *   - a port 0xFE write paints the border from the T-state of its strobe;
  *   - the paper renders one module's ULA screen and the four-module composite
  *     modes the way the reference's VideoController does;
- *   - the 640x512 picture is the paper centred in the border raster.
+ *   - the 640x512 picture is the paper centred in the border raster;
+ *   - an AY chip's tone alternates its level and its registers read back with
+ *     the reference's masks, TurboSound's two chips are separate on the ports,
+ *     and the beeper's level, the mixer and the frame's sample positions are
+ *     the reference's.
  *
  * They are written against the reference's behaviour, not against whatever the
  * code happens to do: each one would fail on a plausible wrong implementation.
@@ -551,6 +555,103 @@ void TestPicture()
 	CHECK(picture[64 * Video::kPictureWidth + 575] == 0xFF000000);
 }
 
+void TestAyChip()
+{
+	Ay8910 ay;
+	ay.Reset();
+
+	// Registers read back, with the reference's data masks (register 1 keeps
+	// four bits).
+	ay.WriteAddress(1);
+	ay.WriteData(0xF5);
+	CHECK(ay.ReadData() == 0x05);
+	ay.WriteAddress(0);
+	ay.WriteData(0x12);
+	CHECK(ay.ReadData() == 0x12);
+
+	// A fresh chip for the tone test.
+	ay.Reset();
+
+	// Mixer: tone A/B/C enabled, noise off. Tone A period 8 audio ticks,
+	// amplitude 15: the level alternates every eight 16-cycle audio ticks.
+	ay.WriteAddress(7);
+	ay.WriteData(0x38);
+	ay.WriteAddress(0);
+	ay.WriteData(0x08);
+	ay.WriteAddress(8);
+	ay.WriteData(0x0F);
+	CHECK(ay.LevelA() == 0);
+	ay.Step(8 * 16);
+	CHECK(ay.LevelA() == 15);
+	CHECK(ay.LevelB() == 0);
+	CHECK(ay.LevelC() == 0);
+	ay.Step(8 * 16);
+	CHECK(ay.LevelA() == 0);
+	ay.Step(8 * 16);
+	CHECK(ay.LevelA() == 15);
+
+	// An amplitude of 0 mutes the channel whatever the tone does.
+	ay.WriteAddress(8);
+	ay.WriteData(0x00);
+	ay.Step(0);
+	CHECK(ay.LevelA() == 0);
+}
+
+void TestTurboSoundPorts()
+{
+	Board board;
+	Settle(board);
+
+	// Chip 0's mixer to 0x38 through the ports; chip 1 stays at 0.
+	board.WritePort(0, 0xFFFD, 0xFF, 0);  // select chip 0
+	board.WritePort(0, 0xFFFD, 0x07, 0);  // register 7
+	board.WritePort(0, 0xBFFD, 0x38, 0);  // data
+	CHECK(board.ReadPort(0, 0xBFFD, 0) == 0x38);
+
+	board.WritePort(0, 0xFFFD, 0xFE, 0);  // select chip 1
+	board.WritePort(0, 0xFFFD, 0x07, 0);
+	CHECK(board.ReadPort(0, 0xBFFD, 0) == 0x00);
+	board.WritePort(0, 0xBFFD, 0x3F, 0);
+	CHECK(board.ReadPort(0, 0xBFFD, 0) == 0x3F);
+
+	// And chip 0 kept its own value.
+	board.WritePort(0, 0xFFFD, 0xFF, 0);
+	board.WritePort(0, 0xFFFD, 0x07, 0);
+	CHECK(board.ReadPort(0, 0xBFFD, 0) == 0x38);
+}
+
+void TestBeeperAndMixer()
+{
+	Sound sound;
+	sound.Reset();
+
+	// The beeper's channel from port 0xFE: the speaker bit (4) is the loudest
+	// level, the tape-out bit (3) alone is level 14.
+	sound.SetBeeperFromPortFe(0x00);
+	CHECK(sound.Channel(kChannelBeeper) == 0);
+	sound.SetBeeperFromPortFe(0x10);
+	CHECK(sound.Channel(kChannelBeeper) == 0xFF);
+	sound.SetBeeperFromPortFe(0x08);
+	CHECK(sound.Channel(kChannelBeeper) == kSoundLevels[14]);
+	sound.SetBeeperFromPortFe(0x18);
+	CHECK(sound.Channel(kChannelBeeper) == 0xFF);
+
+	// Half a frame of the loudest beeper, then silence: the first 480 samples
+	// are the mixed level, the rest zero. The mixer puts the middle channel at
+	// 0.7 and scales for five 0..255 channels.
+	sound.SetBeeperFromPortFe(0x10);
+	sound.EndStep(kFrameTStates / 2);
+	sound.SetBeeperFromPortFe(0x00);
+	sound.EndStep(kFrameTStates / 2);
+	sound.EndFrame();
+	const std::int16_t* samples = sound.Samples();
+	CHECK(samples[0] == 4587);
+	CHECK(samples[1] == 4587);
+	CHECK(samples[479 * 2] == 4587);
+	CHECK(samples[480 * 2] == 0);
+	CHECK(samples[959 * 2 + 1] == 0);
+}
+
 void TestKeyboardPort()
 {	Board board;
 	Settle(board);
@@ -610,6 +711,9 @@ int main()
 	TestPaperZx48();
 	TestPaperPolyMode();
 	TestPicture();
+	TestAyChip();
+	TestTurboSoundPorts();
+	TestBeeperAndMixer();
 	TestKeyboardPort();
 	TestStatusPorts();
 

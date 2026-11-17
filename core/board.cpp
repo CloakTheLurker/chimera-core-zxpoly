@@ -195,11 +195,56 @@ bool Module::Step(bool signal_reset, bool common_int, bool common_nmi)
 	signals.nmi_line = nmi_counter_ >= 0;
 
 	const bool was_halted = cpu_->Halted();
+
+	// The number of prefix bytes the instruction starts with, so the sound can
+	// be stepped the way the reference steps the CPU: one step per prefix byte.
+	// A peek is skipped while the register window is armed (its bytes are not
+	// in memory) and when this step is a wait, a reset or a halt cycle.
+	int prefixes = 0;
+	const bool stepped = !signals.reset && !signals.wait && !was_halted;
+	if(index_ == 0 && stepped && register_reading_counter_ == 0)
+	{
+		const u8 opcode = PeekByte(cpu_->PC());
+		if(opcode == 0xDD || opcode == 0xFD)
+		{
+			prefixes = PeekByte(static_cast<u16>(cpu_->PC() + 1)) == 0xCB ? 2 : 1;
+		}
+		else if(opcode == 0xED || opcode == 0xCB)
+		{
+			prefixes = 1;
+		}
+	}
+
 	last_spent_ = cpu_->StepOnce(signals);
+	BuildStepSplit(prefixes);
 	if(nmi_counter_ >= 0) nmi_counter_ -= last_spent_;
 	if(int_counter_ >= 0) int_counter_ -= last_spent_;
 
 	return cpu_->Halted() && !was_halted;
+}
+
+u8 Module::PeekByte(u16 addr) const
+{
+	// The byte the CPU would fetch: the ROM window, or the module's mapping.
+	// This does not go through ReadMemoryByte, so it never consumes the register
+	// window's bytes.
+	if(addr < kPageSize && (p7ffd_ & k7FFDRamRom) == 0)
+	{
+		return board_.Rom()[addr & (kPageSize - 1)];
+	}
+	return board_.ReadRam(HeapAddress(addr));
+}
+
+void Module::BuildStepSplit(int prefixes)
+{
+	split_count_ = 0;
+	int remaining = last_spent_;
+	for(int i = 0; i < prefixes && remaining > 4; ++i)
+	{
+		split_[split_count_++] = 4;
+		remaining -= 4;
+	}
+	if(remaining > 0) split_[split_count_++] = remaining;
 }
 
 int Module::HeapAddress(u16 addr) const
@@ -358,6 +403,7 @@ void Board::PowerOn()
 	for(auto& m : modules_) m->SystemReset();
 
 	video_.Reset();
+	sound_.Reset();
 	port3d00_ = 0;
 	common_nmi_ = false;
 	local_reset_for_all_ = false;
@@ -403,6 +449,8 @@ void Board::Iterate(bool int_triggered)
 	if(signal_reset)
 	{
 		for(auto& m : modules_) m->SystemReset();
+		// TurboSoundNedoPc.preStep: the AY chips reset with the machine.
+		sound_.Reset();
 	}
 
 	// The reference's preStep: every module latches the board's slave-wait
@@ -450,6 +498,23 @@ void Board::Iterate(bool int_triggered)
 	const int spent = modules_[0]->LastSpent();
 	frame_counter_ += spent;
 	video_.EndStep(spent);
+
+	// The reference's audio order (Motherboard.step): the beeper's level from
+	// the video's port 0xFE latch, then the AY chips' postStep, then the mixer
+	// and the sample fill for this iteration's T-states. The AY is clocked with
+	// the master's *steps*: the reference's Z80 fetches each prefix byte as a
+	// step of its own, and the chips' counters reset rather than subtract, so
+	// the split changes their phase.
+	sound_.SetBeeperFromPortFe(video_.PortFe());
+	{
+		const int chunks = modules_[0]->StepSplitCount();
+		for(int k = 0; k < chunks; ++k)
+		{
+			const int chunk = modules_[0]->StepSplit(k);
+			sound_.PostStep(chunk);
+			sound_.EndStep(chunk);
+		}
+	}
 
 	if(!Port3D00Locked())
 	{
@@ -514,6 +579,10 @@ void Board::RunFrame()
 		flash_ = !flash_;
 	}
 	Iterate(true);
+
+	// The frame's audio buffer is complete after the tick iteration's samples,
+	// exactly as the reference's nextBuffer closes it in the tick step.
+	sound_.EndFrame();
 
 	// The frame's paper, from the memory it ends with. The reference's UI
 	// renders the paper from the modules' screen pages as it repaints; a frame's
@@ -618,9 +687,13 @@ u8 Board::ReadBusIo(int module, u16 port)
 	}
 
 	// The reference asks every device and combines the answers; with only the
-	// modules and the keyboard present, a port nothing answers reads as an idle
-	// bus.
+	// modules, the keyboard and the TurboSound present, a port nothing answers
+	// reads as an idle bus.
 	int result = (port & 0xFF) == (kPortFe & 0xFF) ? KeyboardValue(port) : -1;
+	{
+		const int ay = sound_.turbo_sound().ReadIo(port);
+		if(ay >= 0) result = result < 0 ? ay : (result | ay);
+	}
 	for(int i = 0; i < kModuleCount; ++i)
 	{
 		const int data = modules_[i]->ReadIoFrom(module, port);
@@ -693,8 +766,10 @@ void Board::WriteBusIo(int module, u16 port, u8 value, int tact)
 	}
 	if(port_trace_on_) RecordPort(module, port, value, true);
 	// Every device sees the write. The video takes the border and beeper latch
-	// from port 0xFE (VideoController.writeIo), whichever module wrote it.
+	// from port 0xFE (VideoController.writeIo), and the TurboSound takes the AY
+	// ports, whichever module wrote them.
 	if((port & 0xFF) == (kPortFe & 0xFF)) video_.LatchBorder(value, tact);
+	sound_.turbo_sound().WriteIo(port, value);
 	DeviceWrite(module, port, value);
 }
 
