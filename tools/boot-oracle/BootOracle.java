@@ -18,6 +18,7 @@
 
 import com.igormaznitsa.z80.Z80;
 import com.igormaznitsa.zxpoly.components.BoardMode;
+import com.igormaznitsa.zxpoly.components.KeyboardKempstonAndTapeIn;
 import com.igormaznitsa.zxpoly.components.Motherboard;
 import com.igormaznitsa.zxpoly.components.RomData;
 import com.igormaznitsa.zxpoly.components.ZxPolyModule;
@@ -44,6 +45,9 @@ public final class BootOracle {
      * window, in the form the port's --trace-t prints. */
     private static long traceTFrom = -1;
     private static long traceTTo = -1;
+    /** The last button mask given to the reference, so a key event is only sent
+     * when its bit changes. */
+    private static long appliedInput = 0L;
 
     private static void step(final Motherboard board, final boolean intReached) {
         // The tick step carries both the T-state interrupt and the host's
@@ -153,6 +157,10 @@ public final class BootOracle {
 
         final String audioPath = System.getenv("BOOT_DUMP_AUDIO");
         final AudioRecorder audio = audioPath == null ? null : installAudioRecorder(board, audioPath);
+        final String inputMaskText = System.getenv("BOOT_INPUT_MASK");
+        final long inputMask = inputMaskText == null ? 0L : Long.decode(inputMaskText);
+        final int inputFrom = Integer.parseInt(System.getenv().getOrDefault("BOOT_INPUT_FROM", "-1"));
+        final int inputTo = Integer.parseInt(System.getenv().getOrDefault("BOOT_INPUT_TO", "-1"));
         final String soundScript = System.getenv("BOOT_SOUND_SCRIPT");
         final java.util.List<int[]> soundWrites = new java.util.ArrayList<>();
         if (soundScript != null) {
@@ -225,6 +233,11 @@ public final class BootOracle {
         }
         int iteration = 0;
         for (int frame = 0; frame < frames; ++frame) {
+            // The engine's packed button mask for this frame, in the package's
+            // order: the Kempston joystick's five, then the 40 matrix keys.
+            final boolean held = inputFrom >= 0 && frame >= inputFrom
+                    && (inputTo < 0 || frame < inputTo);
+            applyInput(board, held ? inputMask : 0L);
             final int target = (frame + 1) * tstatesFrame;
             if (noInt) {
                 while (board.getFrameTiStates() < target) {
@@ -430,8 +443,7 @@ public final class BootOracle {
      * one this step reaches. It is installed as the beeper's WAV writer, which
      * is the public hook that receives the same levels the sound line does and
      * needs no audio device or thread. */
-    private static final class AudioRecorder implements Beeper.IWavWriter {
-        private static final int SAMPLES = 960;
+    private static final class AudioRecorder implements Beeper.IWavWriter {        private static final int SAMPLES = 960;
         private static final int FRAME_STATES = 71680;
         private final java.io.OutputStream out;
         private final int[] pairs = new int[SAMPLES * 2];
@@ -502,6 +514,78 @@ public final class BootOracle {
             }
         }
     }
+
+    /** The package's 45 buttons, as the engine sends them: bits 0-4 are the
+     * Kempston joystick (up, down, left, right, fire) and bits 5-44 the matrix
+     * keys in the platform's half-row order. The reference's own input path is
+     * used: a KeyEvent per key (which maps the AWT code to the ZXKEY layout) and
+     * the joystick's public methods. */
+    private static void applyInput(final Motherboard board, final long mask) {
+        final KeyboardKempstonAndTapeIn keyboard =
+                board.findIoDevice(KeyboardKempstonAndTapeIn.class);
+        if (keyboard == null) {
+            return;
+        }
+        keyboard.doKempstonCenterX();
+        keyboard.doKempstonCenterY();
+        keyboard.doKempstonFire(false);
+        if ((mask & (1L << 0)) != 0) keyboard.doKempstonUp();
+        if ((mask & (1L << 1)) != 0) keyboard.doKempstonDown();
+        if ((mask & (1L << 2)) != 0) keyboard.doKempstonLeft();
+        if ((mask & (1L << 3)) != 0) keyboard.doKempstonRight();
+        if ((mask & (1L << 4)) != 0) keyboard.doKempstonFire(true);
+
+        for (int i = 5; i < 45; ++i) {
+            final boolean now = (mask & (1L << i)) != 0;
+            final boolean before = (appliedInput & (1L << i)) != 0;
+            if (now != before) {
+                sendKey(keyboard, i, now);
+            }
+        }
+        appliedInput = mask;
+    }
+
+    private static void sendKey(final KeyboardKempstonAndTapeIn keyboard, final int index,
+                                final boolean pressed) {
+        final java.awt.event.KeyEvent event = new java.awt.event.KeyEvent(KEY_SOURCE,
+                pressed ? java.awt.event.KeyEvent.KEY_PRESSED
+                        : java.awt.event.KeyEvent.KEY_RELEASED,
+                System.currentTimeMillis(), 0, KEY_CODES[index - 5],
+                java.awt.event.KeyEvent.CHAR_UNDEFINED);
+        keyboard.onKeyEvent(event);
+    }
+
+    /** An AWT source for the key events; nothing is drawn or shown. */
+    private static final java.awt.Component KEY_SOURCE = new java.awt.Canvas();
+
+    /** The AWT key code of each of the 40 matrix buttons, in the package's
+     * half-row order (Caps Shift, Z X C V, ... Space, Symbol Shift, M N B). */
+    private static final int[] KEY_CODES = {
+        java.awt.event.KeyEvent.VK_SHIFT,
+        java.awt.event.KeyEvent.VK_Z, java.awt.event.KeyEvent.VK_X,
+        java.awt.event.KeyEvent.VK_C, java.awt.event.KeyEvent.VK_V,
+        java.awt.event.KeyEvent.VK_A, java.awt.event.KeyEvent.VK_S,
+        java.awt.event.KeyEvent.VK_D, java.awt.event.KeyEvent.VK_F,
+        java.awt.event.KeyEvent.VK_G,
+        java.awt.event.KeyEvent.VK_Q, java.awt.event.KeyEvent.VK_W,
+        java.awt.event.KeyEvent.VK_E, java.awt.event.KeyEvent.VK_R,
+        java.awt.event.KeyEvent.VK_T,
+        java.awt.event.KeyEvent.VK_1, java.awt.event.KeyEvent.VK_2,
+        java.awt.event.KeyEvent.VK_3, java.awt.event.KeyEvent.VK_4,
+        java.awt.event.KeyEvent.VK_5,
+        java.awt.event.KeyEvent.VK_0, java.awt.event.KeyEvent.VK_9,
+        java.awt.event.KeyEvent.VK_8, java.awt.event.KeyEvent.VK_7,
+        java.awt.event.KeyEvent.VK_6,
+        java.awt.event.KeyEvent.VK_P, java.awt.event.KeyEvent.VK_O,
+        java.awt.event.KeyEvent.VK_I, java.awt.event.KeyEvent.VK_U,
+        java.awt.event.KeyEvent.VK_Y,
+        java.awt.event.KeyEvent.VK_ENTER, java.awt.event.KeyEvent.VK_L,
+        java.awt.event.KeyEvent.VK_K, java.awt.event.KeyEvent.VK_J,
+        java.awt.event.KeyEvent.VK_H,
+        java.awt.event.KeyEvent.VK_SPACE, java.awt.event.KeyEvent.VK_ALT,
+        java.awt.event.KeyEvent.VK_M, java.awt.event.KeyEvent.VK_N,
+        java.awt.event.KeyEvent.VK_B,
+    };
 
     private static AudioRecorder installAudioRecorder(final Motherboard board, final String path)
             throws Exception {

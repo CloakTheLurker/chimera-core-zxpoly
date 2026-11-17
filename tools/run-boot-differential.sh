@@ -1,11 +1,13 @@
 #!/bin/sh
 # run-boot-differential.sh - the ported machine against the reference, booted.
 #
-#   tools/run-boot-differential.sh [frames]
+#   tools/run-boot-differential.sh [frames] [mask [from [to]]]
 #
 # Builds the Java oracle against the reference's jar, runs both machines with
 # the platform's ROM for the same number of frames, and diffs the state they
-# print: every CPU's registers, the module ports, and a hash of the 512K.
+# print: every CPU's registers, the module ports, the paper, the border and a
+# hash of the 512K. An optional button mask (the package's 45 buttons) is held
+# from frame `from` to frame `to`, on both machines.
 #
 # Needs a JDK 22 or newer (the reference's classes are class-file version 66)
 # and the reference's jar, bin/zxpoly-emul-2.4.1.jar (upstream's release; see
@@ -17,6 +19,9 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 frames=${1:-2}
+mask=${2:-}
+from=${3:--1}
+to=${4:--1}
 jar=${ZXPOLY_JAR:-bin/zxpoly-emul-2.4.1.jar}
 classes=build/boot-oracle
 java=${JAVA:-java}
@@ -42,7 +47,17 @@ mkdir -p "$classes"
 # Only the state lines: run-native also prints its frame/audio/video hashes,
 # which the reference's dump does not have. The two pictures are dumped as well
 # (the 512x384 paper and the 224x320 border raster) and compared byte for byte.
-./build/native/run-native --frames "$frames" --dump-state \
+input_args=""
+if [ -n "$mask" ]; then
+  input_args="--input-mask $mask --input-from $from"
+  export BOOT_INPUT_MASK=$mask BOOT_INPUT_FROM=$from
+  if [ "$to" -ge 0 ]; then
+    input_args="$input_args --input-to $to"
+    export BOOT_INPUT_TO=$to
+  fi
+fi
+# shellcheck disable=SC2086
+./build/native/run-native --frames "$frames" --dump-state $input_args \
   --dump-paper build/boot-native-paper.bin --dump-border build/boot-native-border.bin \
   | grep -E '^(state|cpu|module)' > build/boot-native.txt
 # shellcheck disable=SC2086

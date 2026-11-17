@@ -404,6 +404,8 @@ void Board::PowerOn()
 
 	video_.Reset();
 	sound_.Reset();
+	for(auto& row : key_rows_) row = 0x1F;
+	kempston_ = 0;
 	port3d00_ = 0;
 	common_nmi_ = false;
 	local_reset_for_all_ = false;
@@ -694,6 +696,12 @@ u8 Board::ReadBusIo(int module, u16 port)
 		const int ay = sound_.turbo_sound().ReadIo(port);
 		if(ay >= 0) result = result < 0 ? ay : (result | ay);
 	}
+	// KeyboardKempstonAndTapeIn.readIo: in ZX-Poly mode the Kempston joystick is
+	// fully decoded at port 0x1F (odd, so it cannot be the keyboard).
+	if((port & 0xFF) == (kPortKempston & 0xFF))
+	{
+		result = result < 0 ? kempston_ : (result | kempston_);
+	}
 	for(int i = 0; i < kModuleCount; ++i)
 	{
 		const int data = modules_[i]->ReadIoFrom(module, port);
@@ -718,6 +726,35 @@ u8 Board::KeyboardValue(u16 port) const
 		if(rows & (1 << i)) result = static_cast<u8>(result & key_rows_[i]);
 	}
 	return static_cast<u8>(result | 0xA0);
+}
+
+void Board::SetButtons(u64 mask)
+{
+	// The package's 45 buttons: the Kempston joystick (bits 0-4, in the order
+	// up, down, left, right, fire) and then the 40 keys of the matrix in the
+	// platform's half-row order, which is KeyboardKempstonAndTapeIn's ZXKEY_*
+	// layout: row 0 is Caps Shift, Z, X, C, V, and so on to row 7's Space,
+	// Symbol Shift, M, N, B.
+	kempston_ = 0;
+	if(mask & (1ull << 0)) kempston_ = static_cast<u8>(kempston_ | 0x08);  // up
+	if(mask & (1ull << 1)) kempston_ = static_cast<u8>(kempston_ | 0x04);  // down
+	if(mask & (1ull << 2)) kempston_ = static_cast<u8>(kempston_ | 0x02);  // left
+	if(mask & (1ull << 3)) kempston_ = static_cast<u8>(kempston_ | 0x01);  // right
+	if(mask & (1ull << 4)) kempston_ = static_cast<u8>(kempston_ | 0x10);  // fire
+
+	for(int row = 0; row < 8; ++row)
+	{
+		u8 bits = 0x1F;
+		for(int key = 0; key < 5; ++key)
+		{
+			const int index = 5 + row * 5 + key;
+			if(mask & (1ull << index))
+			{
+				bits = static_cast<u8>(bits & ~(1 << key));
+			}
+		}
+		key_rows_[row] = bits;
+	}
 }
 
 void Board::WritePort(int module, u16 port, u8 value, int tact)

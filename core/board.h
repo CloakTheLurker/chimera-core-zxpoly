@@ -281,6 +281,13 @@ public:
 	void SetKeyRow(int row, u8 bits) { key_rows_[row & 7] = bits; }
 	u8 KeyboardValue(u16 port) const;
 
+	// ---- input: the package's 45 buttons as one mask. Bits 0-4 are the
+	// Kempston joystick (up, down, left, right, fire) and bits 5-44 the 40 keys
+	// of the matrix in the platform's half-row order, which is the order the
+	// package declares and what movies record.
+	void SetButtons(u64 mask);
+	u8 Kempston() const { return kempston_; }
+
 	u8 ReadRam(int address) const { return ram_[address & (kRamSize - 1)]; }
 	void WriteRam(int address, u8 value)
 	{
@@ -361,6 +368,7 @@ private:
 
 	u8 port3d00_ = 0;
 	u8 key_rows_[8] = {0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F};
+	u8 kempston_ = 0;
 	bool total_reset_ = false;
 	int reset_counter_ = 0;
 	bool local_reset_for_all_ = false;

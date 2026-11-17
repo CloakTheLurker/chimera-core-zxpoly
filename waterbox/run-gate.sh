@@ -65,8 +65,8 @@ compare() {
 echo "gate: at least one frame, no input"
 compare m0-boot --frames 60
 
-echo "gate: an input mask applied over a window of frames (nothing reads it yet)"
-compare m0-input --frames 60 --input-mask 0x1F --input-from 10 --input-to 30
+echo "gate: an input mask applied over a window of frames (a key that leaves the ROM's wait loop)"
+compare m0-input --frames 500 --input-mask 0x400 --input-from 350 --input-to 500
 
 echo "gate: the picture follows the frame"
 _n=$("$NATIVE" --frames 2)

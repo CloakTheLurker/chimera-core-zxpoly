@@ -27,7 +27,9 @@
  *   - an AY chip's tone alternates its level and its registers read back with
  *     the reference's masks, TurboSound's two chips are separate on the ports,
  *     and the beeper's level, the mixer and the frame's sample positions are
- *     the reference's.
+ *     the reference's;
+ *   - the 45-button mask drives the keyboard matrix and the Kempston port in the
+ *     package's half-row order.
  *
  * They are written against the reference's behaviour, not against whatever the
  * code happens to do: each one would fail on a plausible wrong implementation.
@@ -652,6 +654,33 @@ void TestBeeperAndMixer()
 	CHECK(samples[959 * 2 + 1] == 0);
 }
 
+void TestButtonMapping()
+{
+	Board board;
+	Settle(board);
+
+	// Bits 0-4 are the Kempston joystick (up, down, left, right, fire) and bits
+	// 5-44 the 40 matrix keys in the package's half-row order.
+	board.SetButtons((1ull << 0) | (1ull << 4) | (1ull << 10) | (1ull << 15) | (1ull << 40));
+	CHECK(board.Kempston() == (0x08 | 0x10));
+	CHECK(board.ReadPort(0, kPortKempston, 0) == (0x08 | 0x10));
+
+	// The row ports carry the pressed keys: button 10 is P2 A (row 1, bit 0),
+	// button 15 is P2 Q (row 2, bit 0) and button 40 is P2 Space (row 7, bit 0);
+	// rows with nothing pressed read all ones, and the answer keeps bits 5 and 7
+	// set.
+	CHECK(board.ReadPort(0, 0xFFFE, 0) == 0xBF);  // row 0
+	CHECK(board.ReadPort(0, 0xFDFE, 0) == 0xBE);  // row 1: A
+	CHECK(board.ReadPort(0, 0xFBFE, 0) == 0xBE);  // row 2: Q
+	CHECK(board.ReadPort(0, 0xDFFE, 0) == 0xBF);  // row 5
+	CHECK(board.ReadPort(0, 0x7FFE, 0) == 0xBE);  // row 7: Space
+
+	// A power-on clears the keyboard and the joystick.
+	board.PowerOn();
+	CHECK(board.Kempston() == 0);
+	CHECK(board.ReadPort(0, 0xFBFE, 0) == 0xBF);
+}
+
 void TestKeyboardPort()
 {	Board board;
 	Settle(board);
@@ -714,6 +743,7 @@ int main()
 	TestAyChip();
 	TestTurboSoundPorts();
 	TestBeeperAndMixer();
+	TestButtonMapping();
 	TestKeyboardPort();
 	TestStatusPorts();
 

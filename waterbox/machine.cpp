@@ -34,10 +34,12 @@ void Machine::FrameAdvance()
 
 void Machine::ApplyMask(std::uint64_t mask)
 {
-	// The engine's packed mask, whole level every frame. Nothing reads it yet
-	// (the keyboard and the Kempston port arrive with the input work), but the
-	// level is kept so a savestate carries the last frame's input.
+	// The engine's packed mask: bit i is the i-th declared button, in the
+	// package's order (the Kempston joystick's five, then the 40 keys of the
+	// platform's half-row layout). The board turns it into the keyboard matrix
+	// and the Kempston port.
 	buttons_ = mask;
+	board_.SetButtons(mask);
 }
 
 void Machine::SetButton(int index, bool held)
@@ -45,6 +47,7 @@ void Machine::SetButton(int index, bool held)
 	if(index < 0 || index >= 64) return;
 	const std::uint64_t bit = 1ull << index;
 	buttons_ = held ? (buttons_ | bit) : (buttons_ & ~bit);
+	board_.SetButtons(buttons_);
 }
 
 std::uint64_t Machine::TStates() const

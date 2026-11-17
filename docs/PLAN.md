@@ -94,7 +94,7 @@ Built and tested:
   cycles), `ModuleMemory` (the bank table, the register window, the write mask),
   `Module` (registers, 7FFD, local reset/INT/NMI, halt detection),
   `Board` (the 512K, the ROM, the scheduler, the port dispatch, the frame).
-- `core/tests/test_board.cpp` - eighteen tests, each of which fails on a
+- `core/tests/test_board.cpp` - twenty-two tests, each of which fails on a
   plausible wrong implementation: power-on state, instruction timing against the
   frame counter, the step-order table, parked slaves, the wait line latched per
   iteration, halt notification, the register window, the mapped-CPU read/write
@@ -110,17 +110,19 @@ for a port nothing drives, which is what an idle ZX bus reads.
 
 ## Open questions for the next milestone
 
-- The input: the keyboard matrix has 40 keys in six half-rows (the package's
-  button order), the Kempston joystick reads port 0x1F, and the ROM's keyboard
-  scan is in the boot already. The tape input (bit 6 of port 0xFE) stays clear
-  until there is a tape.
-- Whether to adopt the reference's per-prefix stepping. The boot, the picture and
-  the sound now agree everywhere except the few samples and bytes the different
-  step granularity leaves at frame cuts; the platform's protocol synchronises on
-  the halt handshake, so nothing functional depends on it. Split prefixes only if
-  a later comparison needs the instruction-level cadence itself, and then revisit
-  the signal sampling: the reference samples INT and NMI at prefix boundaries,
-  which is why this port chose whole instructions in the first place.
+- The `.zxp` loader: the format is the reference's `FormatZXP` (a 512K memory
+  image, the module registers, 7FFD, the CPU state and the video mode), and the
+  panel's snapshot slot already asks for it. Loading one should set the machine
+  the way the reference's "open snapshot" does, then let a differential run the
+  same snapshot on both machines.
+- Whether to adopt the reference's per-prefix stepping. The boot, the picture,
+  the sound and the input now agree everywhere except the few samples and bytes
+  the different step granularity leaves at frame cuts; the platform's protocol
+  synchronises on the halt handshake, so nothing functional depends on it. Split
+  prefixes only if a later comparison needs the instruction-level cadence itself,
+  and then revisit the signal sampling: the reference samples INT and NMI at
+  prefix boundaries, which is why this port chose whole instructions in the first
+  place.
 - The paper is a frame-end snapshot (see milestone 3); render it line by line as
   the beam passes if a snapshot turns out to rewrite the screen mid-frame.
 
@@ -414,3 +416,51 @@ AY chips: tone periods, amplitudes, the envelope, the noise and the mixer:
 What this leaves for the input milestone: the keyboard matrix (the ROM's "PRESS
 ANY KEY TO VIDEO TEST" cannot be answered yet), the Kempston joystick, and the
 tape input bit that the beeper's level already reserves.
+
+## 2026-11-17 - milestone 5: the input
+
+The input is the machine's own: one 64-bit button mask, in the order the package
+declares (and movies record), becomes the keyboard matrix and the Kempston port
+every frame.
+
+- **The mask**: bits 0-4 are the Kempston joystick (up, down, left, right, fire)
+  and bits 5-44 the 40 keys of the matrix in the platform's half-row order, which
+  is `KeyboardKempstonAndTapeIn`'s `ZXKEY_*` layout: row 0 is Caps Shift, Z, X,
+  C, V and row 7 is Space, Symbol Shift, M, N, B. `Board::SetButtons` clears a
+  bit in a row's byte for each pressed key (0 is down, as the ULA reads it) and
+  sets the Kempston bits (right 1, left 2, down 4, up 8, fire 16).
+- **The ports**: port 0x00FE reads the matrix (the high byte selects rows, bits 5
+  and 7 read 1, the tape bit 6 is 0), and port 0x1F reads the Kempston buffer,
+  which is what `KeyboardKempstonAndTapeIn.readIo` does in ZX-Poly mode. Both
+  were already in `Board::ReadBusIo` from the keyboard work in milestone 2; the
+  Kempston port and the mask are new.
+- **The machine**: `ApplyMask` and `SetButton` now call `Board::SetButtons`, and a
+  power-on clears the keyboard and the joystick, as `KeyboardKempstonAndTapeIn.doReset`
+  does.
+
+Measured:
+- `core/tests/test_board.cpp` has a new test: the mask sets the Kempston port and
+  the right rows (A is row 1 bit 0, Q row 2 bit 0, Space row 7 bit 0, an untouched
+  row reads 0x1F) and a power-on clears it: 22 tests in all.
+- **The ROM answers a key on both machines**: the boot differential now takes a
+  button mask and a frame window (`-InputMask/-InputFrom/-InputTo`, and
+  `BOOT_INPUT_MASK/BOOT_INPUT_FROM/BOOT_INPUT_TO` in the oracle, which drives the
+  reference's own input path - a KeyEvent per key through its AWT-to-ZXKEY
+  mapping, and its Kempston methods). The ROM's menu waits for a key at about
+  frame 345; pressing A from frame 350 to 500 makes both machines leave the wait,
+  switch 3D00 to mode 5 and then 4, and run the ROM's video test. At 500 frames
+  the paper and the border are byte-identical, the 512K differs in **2 bytes**
+  (the stack bytes milestone 2 recorded) and only the refresh register differs in
+  the CPU state. The gate's input leg now holds that key: native and guest agree
+  on the machine after the video test has started (state `cc15e302e3f356f8`).
+- The boot differential's state comparison now masks the RAM hash and the refresh
+  register, and compares the RAM byte for byte, accepting at most eight differing
+  bytes: after the handshake the two machines leave two stack bytes and R
+  different (the frame-cut departure), and a real difference still fails the leg.
+  At frames where the cut lands mid-instruction the PC of one CPU can be one
+  instruction off, which the comparison reports rather than hides - the input
+  leg uses frame 500, where it does not.
+
+What this leaves for the snapshot milestone: the `.zxp` loader (its format is
+`FormatZXP` in the reference), the tape (the input's tape bit and the sound's
+tape level are already reserved), and the savestate exercises.

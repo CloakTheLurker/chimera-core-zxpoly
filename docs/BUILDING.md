@@ -113,7 +113,5 @@ package.
 
 - No snapshot is loaded yet: milestone 6. A `.zxp` can be put in the project's
   slot, but the core does not read it yet.
-- The input is declared and passed through, but nothing reads the keyboard or
-  the Kempston port until the input work lands: milestone 5.
 - Savestates need no code of their own (the waterbox carries the arena), but
   they have not been exercised yet: milestone 7.
