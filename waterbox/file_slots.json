@@ -1,0 +1,14 @@
+{
+  "slots": [
+    {
+      "id": "program",
+      "title": "slot.program.title",
+      "help": "slot.program.help",
+      "min": 0,
+      "max": 1,
+      "formats": [
+        "zxp"
+      ]
+    }
+  ]
+}

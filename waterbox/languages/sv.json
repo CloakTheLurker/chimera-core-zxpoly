@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "ZX-Poly-ögonblicksbild",
+    "slot.program.help": "ZX-Poly-ögonblicksbilden som ska startas. Den här versionen kör bara maskinen: ännu ingen bild och inget ljud, och den läser inte in ögonblicksbilden."
+  }
+}

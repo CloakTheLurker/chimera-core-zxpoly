@@ -20,8 +20,16 @@ and not published.
   `board.{h,cpp}` (the 512K, the four modules, the scheduler, the ports, the
   frame), `device_layer.cpp` (the base classes the vendored Z80 expects),
   `zxpoly.h` (the platform's constants), and `tests/`.
-- `tools/` - the CPU differential (Java oracle and its two runners), the full
-  CPU suite runner, the SingleStep data linker, and the reference fetcher.
+- `waterbox/` - the adapter and the package: `machine.{h,cpp}` (the machine the
+  guest ABI and the native harness drive), `wbx-entry.cpp` (the guest ABI),
+  `run-native.cpp` and `run-wbx.c` (the two harnesses), `build-native.sh`,
+  `guest-link.sh`, `build-guest.sh`, `build-package.sh`, `run-gate.sh`,
+  `check-wbx.sh`, and the declarations (`waterbox.config`, `file_slots.json`,
+  `default_keybinds.json`, `package-licenses.json`, `languages/`, `licenses/`).
+- `tools/` - the CPU differential (Java oracle and its two runners), the CPU
+  suite runner, the SingleStep data linker, the reference fetcher, and
+  `tools/wsl/` (the WSL legs: `env.sh` derives every path, `build-all.sh` builds
+  the miniBox toolchain if needed and then everything else).
 - `docs/` - `PLAN.md` (design log) and `BUILDING.md` (requirements and steps).
 - `extern/zxpoly.pin` - the reference's tag and commit. The tree itself is
   fetched by `tools/fetch-zxpoly.sh` and ignored by git: upstream carries
@@ -34,9 +42,12 @@ and not published.
     meson test -C build/native                     # fast CPU suites + the board
     tools/run-cpu-tests.sh                         # every CPU suite (~8 min)
     tools/run-cpu-differential.sh                  # or .ps1; see docs/BUILDING.md
+    tools/wsl/build-all.sh                         # native, guest, host driver, gate
+    waterbox/build-package.sh -r <chimera>         # dist/zxpoly-<commit>.chimeraCore
 
 Build in WSL Ubuntu, as the rest of this workspace does. The path contains
-spaces; meson and ninja handle it.
+spaces; meson, ninja and the scripts handle it, and `tools/wsl/env.sh` keeps the
+miniBox toolchain in `$HOME/mb` where musl's configure needs it.
 
 ## Rules
 

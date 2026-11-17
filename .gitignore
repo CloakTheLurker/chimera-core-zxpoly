@@ -28,3 +28,5 @@ cpu/tests/results-new/
 # this directory at a checkout of MrKWatkins' EmulatorTestSuites. The other
 # suites' data is small and is committed.
 cpu/tests/data/Instruction/SingleStep/
+dist/
+run-native-last.rgba

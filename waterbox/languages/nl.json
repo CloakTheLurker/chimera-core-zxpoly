@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "ZX-Poly-snapshot",
+    "slot.program.help": "De ZX-Poly-snapshot die moet worden gestart. Deze build voert alleen de machine uit: nog geen beeld en geen geluid, en de snapshot wordt niet geladen."
+  }
+}

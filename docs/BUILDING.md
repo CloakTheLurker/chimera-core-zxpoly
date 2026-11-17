@@ -58,9 +58,49 @@ line per difference and, at the end, how many cases were compared and how many
 could not be (a program that writes a prefix into its own instruction stream,
 which the two CPUs step differently by design).
 
-## What is not here yet
+## The package
 
-- The guest build (`waterbox/`), the package and the frontend tests: milestone 8.
-- The video, sound, input, `.zxp` loader and savestates: milestones 3-7.
-- Nothing in this repository has been run inside a sandbox, and no game has been
-  loaded: milestone 2 is the built-in ROM and the first boot.
+The core is built and packaged the way every core is: a guest build in the
+sandbox (`core.wbx`), the declarations Chimera reads, and a zip with the
+licences and the language tables.
+
+    waterbox/build-native.sh                 # build/native/run-native
+    MINIBOX_DIR=<chimera>/extern/chimera-common-minibox waterbox/build-guest.sh
+    sh tools/wsl/guest-legs.sh --build-only  # build/guest/run-wbx (the host driver)
+    waterbox/run-gate.sh                     # native against guest, leg by leg
+    waterbox/build-package.sh -r <chimera>   # dist/zxpoly-<commit>.chimeraCore
+
+`tools/wsl/build-all.sh` runs all of that in order, and builds the miniBox
+guest toolchain first if it is not there (the first run fetches GCC, about
+84 MB, and builds the guest libstdc++; several minutes). Under WSL the miniBox
+source and build are mirrored to `$HOME/mb` because musl's and libstdc++'s
+configure cannot handle the space in this workspace's path; `tools/wsl/env.sh`
+does that, and `mb-sync.sh` re-runs it after a miniBox update.
+
+`build-package.sh` stamps the commit and the commit's date into the package
+(never the build date: one commit is one package) and marks a tree with
+uncommitted or untracked files `-dirty`.
+
+## The contract tests
+
+Chimera's own tests read a package without running it:
+
+    CHIMERA_CORES_DIR=<folder with the .chimeraCore> \
+      <chimera>/build/meson-linux/source/ui/test-packages <folder>
+
+`test-packages` lives under `source/ui`, which meson includes only when
+`qt_ui` is allowed, so the Chimera build has to be configured with Qt 6.12
+present (`-Dqt_ui=auto` or `enabled`); the target itself links no Qt. The same
+package is what a CSX build of the frontend reads.
+
+# What is not there yet
+
+- The picture is a placeholder (the paper field cycles through the palette) and
+  the sound is silence: milestones 3 and 4.
+- No snapshot is loaded and the platform's ROM is not built in: milestones 2
+  and 6. A `.zxp` can be put in the project's slot, but the core does not read
+  it yet.
+- The input is declared and passed through, but nothing reads the keyboard or
+  the Kempston port until the input work lands.
+- Savestates need no code of their own (the waterbox carries the arena), but
+  they have not been exercised yet: milestone 7.

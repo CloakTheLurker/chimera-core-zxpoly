@@ -1,0 +1,81 @@
+// wbx-entry.cpp - the guest ABI.
+//
+// The entries the engine probes after Init. Built ONLY for the guest
+// (-DWBX_GUEST, the musl guest toolchain): the native harness drives Machine
+// directly. Signatures follow the engine: FrameAdvance takes the packed 64-bit
+// button mask (button i -> bit i of waterbox.config input.buttons) and
+// SetButton the per-button deltas; both write levels through the same Machine
+// path, so the machine sees the same levels whichever the engine uses.
+//
+// Milestone 0: no game file is read and no firmware is mounted (the platform's
+// ROM is built in from milestone 2); the machine runs its board and the
+// picture is the placeholder from machine.cpp. The exports are the whole of
+// what this core says to the frontend, so they are here to be checked now.
+#include "machine.h"
+#include <emulibc.h>
+
+static wbxcore::Machine* g_machine = 0;
+static int16_t g_audio[wbxcore::Machine::kAudioPairsPerFrame * 2];
+static uint32_t g_audioPairs = 0;
+
+ECL_EXPORT bool Init(void) {
+  g_machine = new wbxcore::Machine();
+  g_machine->Reset();
+  return true;
+}
+
+ECL_EXPORT void FrameAdvance(uint64_t buttons) {
+  if(!g_machine) return;
+  g_machine->ApplyMask(buttons);
+  g_machine->FrameAdvance();
+  g_audioPairs = (uint32_t)g_machine->MixAudio(g_audio, wbxcore::Machine::kAudioPairsPerFrame);
+}
+
+// Per-button deltas the engine also sends (required past 64 buttons; idempotent
+// with FrameAdvance - both write levels through the same path).
+ECL_EXPORT void SetButton(int32_t index, int32_t value) {
+  if(g_machine) g_machine->SetButton(index, value != 0);
+}
+
+ECL_EXPORT const uint32_t* GetVideoBgra(void) {
+  return g_machine ? g_machine->Video() : 0;
+}
+
+ECL_EXPORT int32_t GetVideoWidth(void) { return wbxcore::Machine::kVideoWidth; }
+ECL_EXPORT int32_t GetVideoHeight(void) { return wbxcore::Machine::kVideoHeight; }
+
+// The engine's two memory domains, queried after Init: the machine's 512K
+// (writable: tools and RAM search use it) and the picture (read-only: the
+// machine redraws it every frame).
+ECL_EXPORT int32_t GetMemoryDomainCount(void) { return 2; }
+ECL_EXPORT const char* GetMemoryDomainName(int32_t i) {
+  if(i == 0) return "RAM";
+  if(i == 1) return "VRAM";
+  return 0;
+}
+ECL_EXPORT uint8_t* GetMemoryDomainPtr(int32_t i) {
+  if(!g_machine) return 0;
+  if(i == 0) return g_machine->Ram();
+  if(i == 1) return (uint8_t*)g_machine->Video();
+  return 0;
+}
+ECL_EXPORT int64_t GetMemoryDomainSize(int32_t i) {
+  if(i == 0) return wbxcore::Machine::kRamBytes;
+  if(i == 1) return (int64_t)wbxcore::Machine::kVideoWidth * wbxcore::Machine::kVideoHeight * 4;
+  return 0;
+}
+ECL_EXPORT int32_t GetMemoryDomainWritable(int32_t i) { return i == 0 ? 1 : 0; }
+
+ECL_EXPORT const int16_t* GetAudio(void) { return g_audio; }
+
+ECL_EXPORT int32_t GetAudioSampleCount(void) { return (int32_t)g_audioPairs; }
+
+// Whether the emulated program read its input during the frame just stepped.
+// The board has no keyboard yet, so nothing reads it: a frame is never a lag
+// frame until the input work lands.
+ECL_EXPORT int32_t InputWasRead(void) { return 0; }
+
+ECL_EXPORT uint64_t GetTStates(void) { return g_machine ? g_machine->TStates() : 0; }
+
+ECL_EXPORT int32_t GetVsyncNumerator(void) { return wbxcore::Machine::kVsyncNumerator; }
+ECL_EXPORT int32_t GetVsyncDenominator(void) { return wbxcore::Machine::kVsyncDenominator; }

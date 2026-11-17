@@ -116,3 +116,53 @@ drives, which is what an idle ZX bus reads.
 - The video modes (4, 5, 6, 7 and 0-3) share one 512x384 buffer; the reference's
   per-T-state border painting and its flash timing have to be read out of
   `VideoController` before the picture can be compared.
+
+## 2026-11-17 - milestone 0: the package (after milestone 1)
+
+The waterbox adapter, the guest build and the package are in, so the core can
+be put in a frontend's Cores folder and looked at before it has a picture. What
+that build is, honestly:
+
+- **The machine is real.** `FrameAdvance` runs one ZX-Poly frame: 71,680
+  T-states of the four-CPU board, the scheduler, the ports, the memory, exactly
+  as milestone 1 left them.
+- **The picture is a placeholder.** No ULA, no composite video, no border: the
+  512x384 paper field cycles through the platform's sixteen colours, one per
+  frame, so a frame is visibly a frame. It is replaced in milestone 3.
+- **The sound is silence.** 903 stereo pairs per frame, which is the real rate
+  (44,100 * 71,680 / 3,500,000 = 903.17). Replaced in milestone 4.
+- **Input is declared but not read.** The Kempston joystick and the 40-key
+  matrix are in the package (45 buttons, in the order movies will use), and
+  `InputWasRead` always says no because nothing reads the ports yet.
+- **No snapshot is loaded.** A `.zxp` is what the package accepts and what the
+  program slot asks for; the loader is milestone 6. `Init` ignores the mounted
+  file and boots the board alone. The platform's built-in ROM arrives in
+  milestone 2, so there is no boot picture yet either.
+
+What was measured:
+
+- `waterbox/build-native.sh` and the guest link produce one machine in two
+  flavors, and the gate's parity legs compare the picture, the sound and the
+  T-states of 60 frames: native = guest, in both the plain run and the run with
+  input held. The guest is 374 KB, and `check-wbx.sh` finds no TLS, no `%fs`
+  access and nothing below `rsp`.
+- `waterbox/build-package.sh -r <chimera>` stamps the commit and its date (not
+  the build date) and assembles `dist/zxpoly-<commit>.chimeraCore` with the
+  declarations, 26 language tables and five licence texts.
+
+Two decisions the package carries and a later milestone cannot undo:
+
+- **The picture is 640x512**, the 512x384 paper centred in the full border. A
+  core reports one size, and this is the size every later video mode renders
+  into.
+- **The controller is 45 buttons in this order**: the Kempston joystick (P1,
+  five) then the keyboard matrix (P2: Caps Shift, Z X C V, A S D F G, Q W E R T,
+  1 2 3 4 5, 0 9 8 7 6, P O I U Y, Enter L K J H, Space Symbol Shift M N B).
+  The order is the movie contract, so the letter keys stay in the platform's
+  half-row order even though a reader might expect alphabetical.
+
+The guest ABI is `abi: 1` (the only version Chimera has published, so 1.0.0-era
+frontends understand it), and no export past the first contract is used:
+`Init`, `FrameAdvance`, `GetVideoBgra`, `GetAudio`, the memory domains and the
+size/vsync getters, with `SetButton` and `GetAudioSampleCount` as the optional
+ones.

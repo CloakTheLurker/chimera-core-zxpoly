@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "ZX-Poly 快照",
+    "slot.program.help": "要启动的 ZX-Poly 快照。此版本只运行机器：尚无画面和声音，也不会加载快照。"
+  }
+}

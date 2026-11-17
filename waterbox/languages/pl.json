@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "Zrzut ZX-Poly",
+    "slot.program.help": "Zrzut ZX-Poly do uruchomienia. Ta wersja uruchamia tylko maszynę: jeszcze bez obrazu i dźwięku, a zrzutu nie wczytuje."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "Instantánea de ZX-Poly",
+    "slot.program.help": "La instantánea de ZX-Poly que se va a iniciar. Esta compilación solo ejecuta la máquina: aún sin imagen ni sonido, y no carga la instantánea."
+  }
+}

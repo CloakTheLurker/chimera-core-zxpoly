@@ -1,0 +1,43 @@
+{
+  "package": "zxpoly",
+  "effectiveTerms": "GPL-3.0-or-later",
+  "commercialUse": "allowed",
+  "note": "ZX-Poly is Java upstream; this package is a native port of its machine. The vendored Z80 is the QuickerSpeccyP fork of UnrealSpeccyP. The guest is built with miniBox's guest kit and the guest libstdc++.",
+  "components": [
+    {
+      "name": "ZX-Poly 2.4.1 (the machine this core is a port of)",
+      "license": "GPL-3.0-or-later",
+      "url": "https://github.com/raydac/zxpoly",
+      "commit": "5de605b26712004732e4a93d3083d8c2dc7cc91a",
+      "sourceUrl": "https://github.com/raydac/zxpoly/archive/{commit}.tar.gz",
+      "file": "COPYING"
+    },
+    {
+      "name": "QuickerSpeccyP fork of UnrealSpeccyP (the Z80)",
+      "license": "GPL-3.0-or-later",
+      "url": "https://github.com/djdron/UnrealSpeccyP",
+      "commit": "29df5a9",
+      "file": "cpu/LICENSE"
+    },
+    {
+      "name": "miniBox guest kit (musl libc and emulibc, the guest toolchain)",
+      "license": "MIT",
+      "url": "https://github.com/ToolAssisted-run/chimera-common-minibox",
+      "sourceUrl": "https://github.com/ToolAssisted-run/chimera-common-minibox",
+      "file": "waterbox/licenses/minibox-MIT.txt"
+    },
+    {
+      "name": "GNU libstdc++ 13 (guest C++ standard library)",
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "url": "https://gcc.gnu.org",
+      "commit": "13.3.0",
+      "file": "waterbox/licenses/libstdcxx-COPYING.RUNTIME-13.txt"
+    },
+    {
+      "name": "chimera-core-zxpoly adapter (waterbox/)",
+      "license": "GPL-3.0-or-later",
+      "commit": "{selfCommit}",
+      "file": "LICENSE"
+    }
+  ]
+}

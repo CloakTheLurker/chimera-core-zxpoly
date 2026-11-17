@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "Istantanea ZX-Poly",
+    "slot.program.help": "L'istantanea ZX-Poly da avviare. Questa build esegue solo la macchina: ancora senza immagine e audio, e non carica l'istantanea."
+  }
+}

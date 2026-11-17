@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "Instantané ZX-Poly",
+    "slot.program.help": "L'instantané ZX-Poly à démarrer. Cette version n'exécute que la machine : pas encore d'image ni de son, et elle ne charge pas l'instantané."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "ZX-Poly スナップショット",
+    "slot.program.help": "起動する ZX-Poly スナップショット。このビルドはマシンを動かすだけで、画像も音声もまだなく、スナップショットは読み込みません。"
+  }
+}

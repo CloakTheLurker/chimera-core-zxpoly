@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "ZX-Poly pillanatkép",
+    "slot.program.help": "A indítandó ZX-Poly pillanatkép. Ez a build csak a gépet futtatja: még nincs kép és hang, és a pillanatképet nem tölti be."
+  }
+}

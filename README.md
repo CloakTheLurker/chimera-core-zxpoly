@@ -4,12 +4,16 @@ ZX-Poly as a core for [Chimera](https://github.com/ToolAssisted-run/chimera), th
 frontend for tool-assisted speedruns. It will produce one file,
 `zxpoly-<version>.chimeraCore`, that goes in Chimera's `Cores` folder.
 
-**Status: milestone 1.** The four-CPU board, its memory, registers, ports and
-frame clock are built and tested, and the Z80 running on it has been compared
-instruction for instruction with the Java emulator the port comes from. The
-video, the sound, the input, the snapshot loader and the package are not there
-yet, so the core cannot be loaded into a frontend and no game has been run.
-`docs/PLAN.md` says exactly what is done and what is not.
+**Status: milestone 0 and 1.** The four-CPU board, its memory, registers, ports
+and frame clock are built and tested; the Z80 running on it has been compared
+instruction for instruction with the Java emulator the port comes from; and the
+core builds into a package (`zxpoly-<commit>.chimeraCore`) whose guest build
+agrees with the native reference frame for frame.
+
+The picture and the sound are not there yet: the paper field cycles through the
+platform's colours so a frame is visibly a frame, and the audio is silence. No
+snapshot is loaded and the platform's ROM is not built in, so the core runs the
+board alone. `docs/PLAN.md` says exactly what is done and what is not.
 
 ZX-Poly is a platform of four ZX Spectrum 128s running in parallel on a shared
 512K, each with its own screen, combined into one 16-colour picture. Its games

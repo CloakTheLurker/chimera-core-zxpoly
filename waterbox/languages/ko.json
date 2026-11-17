@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "ZX-Poly 스냅숏",
+    "slot.program.help": "부팅할 ZX-Poly 스냅숏. 이 빌드는 기계만 실행합니다. 화면과 소리는 아직 없고 스냅숏은 읽지 않습니다."
+  }
+}

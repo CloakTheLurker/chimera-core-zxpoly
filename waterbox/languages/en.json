@@ -1,0 +1,6 @@
+{
+  "texts": {
+    "slot.program.title": "ZX-Poly snapshot",
+    "slot.program.help": "The ZX-Poly snapshot to boot. This build runs the machine only: no picture and no sound yet, and the snapshot is not loaded."
+  }
+}
