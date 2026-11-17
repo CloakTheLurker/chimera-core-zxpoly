@@ -4,24 +4,25 @@ ZX-Poly as a core for [Chimera](https://github.com/ToolAssisted-run/chimera), th
 frontend for tool-assisted speedruns. It will produce one file,
 `zxpoly-<version>.chimeraCore`, that goes in Chimera's `Cores` folder.
 
-**Status: milestone 6.** The four-CPU board, its memory, registers, ports and
-frame clock are built and tested; the Z80 running on it has been compared
-instruction for instruction with the Java emulator the port comes from; the
-core builds into a package (`zxpoly-<commit>.chimeraCore`) whose guest build
-agrees with the native reference frame for frame; the platform's own ROM is
-built in, so the machine boots; the picture is the platform's own, drawn as the
-beam moves and byte-identical to the reference; the sound is the machine's own
-too - the beeper and two AY chips through the reference's mixer at 960 stereo
-pairs a frame; the input is the package's 45 buttons driving the keyboard
-matrix and the Kempston port; and a `.zxp` snapshot from the project's slot
-loads and runs, so the platform's games start.
+**Status: milestone 7, complete for the agreed scope.** The four-CPU board, its
+memory, registers, ports and frame clock are built and tested; the Z80 running
+on it has been compared instruction for instruction with the Java emulator the
+port comes from; the core builds into a package (`zxpoly-<commit>.chimeraCore`)
+whose guest build agrees with the native reference frame for frame; the
+platform's own ROM is built in, so the machine boots; the picture is the
+platform's own, drawn as the beam moves and byte-identical to the reference; the
+sound is the machine's own too - the beeper and two AY chips through the
+reference's mixer at 960 stereo pairs a frame; the input is the package's 45
+buttons driving the keyboard matrix and the Kempston port; a `.zxp` snapshot from
+the project's slot loads and runs, so the platform's games start; and savestates
+resume the machine exactly.
 
 The ROM's own "press any key" wait is answered by both machines identically, and
 the video test it leads to is byte-identical; the boot, the picture, the sound
 and the six shipped editions match the reference (with the frame-cut
 differences `docs/PLAN.md` records: the refresh register, a few stack bytes, and
-one edition whose game state drifts). Savestates are the milestone after this
-one.
+one edition whose game state drifts). Tape and disk images are outside the
+agreed scope.
 
 ZX-Poly is a platform of four ZX Spectrum 128s running in parallel on a shared
 512K, each with its own screen, combined into one 16-colour picture. Its games

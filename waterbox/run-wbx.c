@@ -37,6 +37,12 @@ static intptr_t file_read(uintptr_t ud, uint8_t *data, uintptr_t size) {
   return (intptr_t)fread(data, 1, (size_t)size, ((freader *)ud)->f);
 }
 
+/* A savestate is written through a callback that answers 0 for success, like
+ * the engine's own sink. */
+static int32_t state_write(uintptr_t ud, const uint8_t *data, uintptr_t size) {
+  return fwrite(data, 1, (size_t)size, ((freader *)ud)->f) == (size_t)size ? 0 : -1;
+}
+
 /* The mounts a game file gets, named as the engine names them: the file under
  * its own name, under "/name" (the alias a direct open gets), and under "rom"
  * (the fixed mount); "rom.name" carries the name the core should open. The
@@ -123,6 +129,10 @@ typedef uint64_t (MB_GUEST_ABI *tstates_fn)(void);
 int main(int argc, char **argv) {
   const char *wbx = NULL;
   const char *game = NULL;
+  const char *save_state = NULL;
+  const char *load_state = NULL;
+  uint64_t seed_bhash = 0, seed_mhash = 0;
+  bool seeded = false;
   int frames = 300;
   uint64_t input_mask = 0;
   int input_from = -1, input_to = -1;
@@ -132,9 +142,14 @@ int main(int argc, char **argv) {
     else if(!strcmp(argv[i], "--input-from") && i + 1 < argc) input_from = atoi(argv[++i]);
     else if(!strcmp(argv[i], "--input-to") && i + 1 < argc) input_to = atoi(argv[++i]);
     else if(!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
+    else if(!strcmp(argv[i], "--save-state") && i + 1 < argc) save_state = argv[++i];
+    else if(!strcmp(argv[i], "--load-state") && i + 1 < argc) load_state = argv[++i];
+    else if(!strcmp(argv[i], "--seed-bhash") && i + 1 < argc) { seed_bhash = strtoull(argv[++i], NULL, 16); seeded = true; }
+    else if(!strcmp(argv[i], "--seed-mhash") && i + 1 < argc) { seed_mhash = strtoull(argv[++i], NULL, 16); seeded = true; }
     else if(!strcmp(argv[i], "--help")) {
-      puts("usage: run-wbx [--frames N] [--game FILE] [--input-mask K]"
-           " [--input-from A] [--input-to B] <core.wbx>");
+      puts("usage: run-wbx [--frames N] [--game FILE] [--save-state FILE]"
+           " [--load-state FILE] [--seed-bhash HEX] [--seed-mhash HEX]"
+           " [--input-mask K] [--input-from A] [--input-to B] <core.wbx>");
       return 0;
     }
     else wbx = argv[i];
@@ -168,6 +183,18 @@ int main(int argc, char **argv) {
   if(r.error_message[0]) { fprintf(stderr, "run-wbx: seal: %s\n", r.error_message); return 1; }
   wbx_activate_host(h, &r);
 
+  /* A savestate is applied after the arena is sealed, which is the point the
+   * engine loads one at: the whole machine is bytes in the arena. */
+  if(load_state)
+  {
+    FILE *sf = fopen(load_state, "rb");
+    if(!sf) { fprintf(stderr, "run-wbx: cannot open %s\n", load_state); return 1; }
+    freader sr = { sf };
+    wbx_load_state(h, file_read, (uintptr_t)&sr, &r);
+    fclose(sf);
+    if(r.error_message[0]) { fprintf(stderr, "run-wbx: load state: %s\n", r.error_message); return 1; }
+  }
+
   frame_fn FrameAdvance = (frame_fn)proc(h, "FrameAdvance");
   bgra_fn GetVideoBgra = (bgra_fn)proc(h, "GetVideoBgra");
   audio_fn GetAudio = (audio_fn)proc(h, "GetAudio");
@@ -184,7 +211,8 @@ int main(int argc, char **argv) {
   }
 
   const uint64_t seed = 14695981039346656037ULL;
-  uint64_t bhash = seed, mhash = seed;
+  uint64_t bhash = seeded ? seed_bhash : seed;
+  uint64_t mhash = seeded ? seed_mhash : seed;
   for(int i = 0; i < frames; i++) {
     const bool held = input_from >= 0 && i >= input_from && (input_to < 0 || i < input_to);
     FrameAdvance(held ? input_mask : 0);
@@ -202,6 +230,15 @@ int main(int argc, char **argv) {
   }
 
   const uint64_t tstates = GetTStates();
+  if(save_state)
+  {
+    FILE *sf = fopen(save_state, "wb");
+    if(!sf) { fprintf(stderr, "run-wbx: cannot write %s\n", save_state); return 1; }
+    freader sw = { sf };
+    wbx_save_state(h, state_write, (uintptr_t)&sw, &r);
+    fclose(sf);
+    if(r.error_message[0]) { fprintf(stderr, "run-wbx: save state: %s\n", r.error_message); return 1; }
+  }
   uint64_t state = bhash;
   state = mix_hash(state, mhash);
   state = mix_hash(state, tstates);

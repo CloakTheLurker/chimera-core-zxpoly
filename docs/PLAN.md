@@ -538,3 +538,36 @@ mount (the bare file name in `rom.name`) is the gate's `m0-snapshot` leg.
 What this leaves for the last milestone: savestates (the waterbox arena carries
 the machine; they need exercising, not code), and the tape and disk images the
 scope put after the snapshots.
+
+## 2026-11-17 - milestone 7: savestates, exercised
+
+Savestates need no code of their own. The host copies the arena the guest runs
+in, and everything the machine is lives there: `Machine` is allocated with
+`new` on the guest's heap, so the board (the 512K, the four modules and their
+CPUs, the video buffer, the sound chip), the loaded `.zxp`'s bytes, the frame
+and button counters, and the guest's own `g_machine` pointer all travel with
+the arena. The engine's savestates therefore carry this core as they carry any
+other; what was missing was proof that a state taken mid-run resumes to the
+same machine.
+
+The local host driver (`build/guest/run-wbx`) can now take one and apply one:
+`--save-state FILE`, `--load-state FILE`, and `--seed-bhash HEX` /
+`--seed-mhash HEX` so a resumed run can carry on the hash an earlier run began
+(frames 151-300 fold onto frames 1-150 and must equal one 300-frame run).
+
+Measured:
+
+- the gate's `m0-state` leg: 300 frames straight against 150 frames + a state +
+  150 frames in a new process - the same picture hash, sound hash and
+  T-states;
+- the gate's `m0-state-game` leg, where a game file is present: flyshark with
+  the fire button held from frame 350, a state at frame 400, and 100 frames
+  resumed in a new process with the same button held - again the same
+  `bhash`, `mhash` and `tstates` as the straight 500-frame run (63e6d68e93553805,
+  e0ef02cd43c27795, 35840004). The leg says why it was skipped where the games
+  are absent.
+
+The state file the driver writes is 3.0 MB for this machine, and the engine's
+container then compresses it; that size is the host's business, not the core's.
+
+What is left is out of the agreed scope: the tape and the disk images.

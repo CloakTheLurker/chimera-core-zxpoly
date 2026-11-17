@@ -84,11 +84,12 @@ licences and the language tables.
     waterbox/run-gate.sh                     # native against guest, leg by leg
     waterbox/build-package.sh -r <chimera>   # dist/zxpoly-<commit>.chimeraCore
 
-The gate's four legs are a plain boot, an input window, a `.zxp` game file built
-by the gate itself (so the leg runs in a checkout without the games), and a
-check that the picture follows the frame. `guest-legs.sh <frames> --game
-ROMs/flyshark.zxp` runs a real edition through the host driver's mounts, the
-same way the engine mounts one.
+The gate's legs are a plain boot, an input window, a `.zxp` game file built by
+the gate itself (so the leg runs in a checkout without the games), a savestate
+taken halfway and resumed, and a check that the picture follows the frame. Where
+a game file is present the gate adds a game savestate leg, with a button held
+across the save. `guest-legs.sh <frames> --game ROMs/flyshark.zxp` runs a real
+edition through the host driver's mounts, the same way the engine mounts one.
 
 `tools/wsl/build-all.sh` runs all of that in order, and builds the miniBox
 guest toolchain first if it is not there (the first run fetches GCC, about
@@ -137,5 +138,6 @@ indices instead.
 
 - A `.zxp` in the project's slot is loaded and run; nothing else is. Tape and
   disk images are not accepted (the scope puts them after the snapshots).
-- Savestates need no code of their own (the waterbox carries the arena), but
-  they have not been exercised yet: milestone 7.
+- Savestates resume the machine exactly (the waterbox arena carries it; the
+  gate's `m0-state` legs prove it), but the engine's own savestate container is
+  the frontend's business and is not exercised by this repository's tests.
