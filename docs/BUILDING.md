@@ -90,8 +90,15 @@ Chimera's own tests read a package without running it:
 
 `test-packages` lives under `source/ui`, which meson includes only when
 `qt_ui` is allowed, so the Chimera build has to be configured with Qt 6.12
-present (`-Dqt_ui=auto` or `enabled`); the target itself links no Qt. The same
-package is what a CSX build of the frontend reads.
+present (`-Dqt_ui=auto` or `enabled`); the target itself links no Qt. `gl_bridge`
+must stay on: the engine refers to the bridge's `ce_gl_rebuild_on_state_load`
+even when the target does not draw.
+
+The same package is what a CSX build reads. Its 1.0.0 test suite is C#
+(`dotnet build source/gui/Chimera.Tests.Client.Common`), needs the 1.0.0
+engine's DLLs beside it, and finds the package through `CHIMERA_CORES_DIR`; the
+package tests and the language and mnemonic tests are the ones that judge a
+package.
 
 # What is not there yet
 

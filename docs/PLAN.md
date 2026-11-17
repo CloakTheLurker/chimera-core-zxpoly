@@ -148,7 +148,18 @@ What was measured:
   access and nothing below `rsp`.
 - `waterbox/build-package.sh -r <chimera>` stamps the commit and its date (not
   the build date) and assembles `dist/zxpoly-<commit>.chimeraCore` with the
-  declarations, 26 language tables and five licence texts.
+  declarations, 26 language tables and five licence texts: 36 entries, 146 KB
+  of core plus the declarations.
+- **Chimera's own contract test passes on the package**: all 24 checks of
+  `source/ui/test-packages` (`CHIMERA_CORES_DIR` pointing at it), from
+  readability and the guest ABI through every declared text being a key in all
+  26 languages, the keybinds naming only declared controls, and the headers
+  heading one column each. That test reads the package; it does not run it.
+- **CSX 1.0.0 reads it too**: the fork's own test suite, built from tag 1.0.0
+  (its C# tests over its 1.0.0 engine), passes 17 of 17 package tests and 14 of
+  14 language and mnemonic tests with this package in `CHIMERA_CORES_DIR`. The
+  guest ABI is 1 and none of the newer exports are used, so nothing in the
+  package asks for a frontend newer than 1.0.0.
 
 Two decisions the package carries and a later milestone cannot undo:
 
