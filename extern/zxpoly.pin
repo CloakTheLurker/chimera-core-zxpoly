@@ -1,0 +1,10 @@
+repo https://github.com/raydac/zxpoly
+tag 2.4.1
+commit 5de605b26712004732e4a93d3083d8c2dc7cc91a
+date 2026-10-04
+
+Reference only. This tree is the specification the native core is written
+against, and the emulator the core is compared with (tools/reference). It is
+never built and never edited, so it is not a submodule: it is fetched into
+extern/zxpoly/ by tools/fetch-zxpoly.sh and ignored by git, because upstream
+carries adapted commercial game data that this repository must not contain.

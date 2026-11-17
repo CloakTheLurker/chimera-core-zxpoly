@@ -1,0 +1,262 @@
+/* core/board.h - the ZX-Poly board: the 512K RAM, the four modules, and the
+ * scheduler that steps them.
+ *
+ * The structure follows the Java reference (Motherboard.java, ZxPolyModule.java)
+ * closely enough to be read beside it:
+ *
+ *   - the 512K RAM is 8 heaps of 64K; a module's register 0 selects the heap it
+ *     works in, and its four 16K banks map that heap at 0x0000 (RAM or ROM),
+ *     0x4000 (heap page 5), 0x8000 (heap page 2) and 0xC000 (the page 7FFD
+ *     selects);
+ *   - one iteration steps all four CPUs once, in an order that rotates by the
+ *     low bits of the frame counter, and the frame counter advances by the
+ *     master's instruction length (the slaves do not gate the clock);
+ *   - a frame is kFrameTStates of the master's time, after which the interrupt
+ *     is delivered for one iteration, exactly as the reference's 20 ms tick
+ *     delivers it once per tick.
+ *
+ * The reference drives that tick from a wall clock. Here the frame is counted
+ * in T-states: same machine, one fewer source of nondeterminism. What the
+ * reference's host timer used to decide (where inside an instruction the tick
+ * lands) no longer exists, so the interrupt arrives at an instruction boundary.
+ */
+#pragma once
+
+#include <memory>
+
+#include "cpu.h"
+
+namespace zxpoly
+{
+
+class Board;
+class Module;
+
+// One module's memory: the four banks described above, pointing straight into
+// the board's 512K. eMemory::Read reads through the bank table, so the mapping
+// is a table of four pointers that Remap() keeps current.
+//
+// The memory handler is where the platform's per-access rules live:
+//   - the register window: after a local reset, the first three memory reads
+//     after an M1 at address 0 return the module's registers 1, 2 and 3 (the
+//     reference's readMemory does this), which is how a module is told its
+//     role;
+//   - writes: a module can have its memory writing disabled, and the ROM
+//     window is writable only with 7FFD's RAM/ROM bit while 3D00 is unlocked.
+class ModuleMemory final : public eMemory, public xZ80::eZ80::eHandlerMemory
+{
+public:
+	ModuleMemory(Board& board, int index);
+
+	// Rebuild the four bank pointers from the module's heap and 7FFD.
+	void Update(int heap_offset, u8 p7ffd);
+
+	byte Z80_MemRead(word addr, byte value, int t) override;
+	bool Z80_MemWrite(word addr, byte* value, int t) override;
+	void Z80_M1(word pc) override;
+
+private:
+	Board& board_;
+	int index_;
+};
+
+// The device that answers the module's port writes. eZ80 sends every write to
+// eDevices, so one device per module forwards them to the board with the
+// module that wrote them (the reference passes exactly that to writeIo).
+class ModulePortDevice final : public eDevice
+{
+public:
+	explicit ModulePortDevice(Module& module) : module_(module) {}
+
+	static eDeviceId Id() { return D_KEYBOARD; }
+	dword IoNeed() const override { return ION_WRITE; }
+	bool IoWrite(word port) const override { return true; }
+	void IoWrite(word port, byte v, int tact) override;
+
+private:
+	Module& module_;
+};
+
+// Port reads come back through eHandlerIo, where the module index is known
+// without a side channel.
+class ModuleIoAdapter final : public xZ80::eZ80::eHandlerIo
+{
+public:
+	explicit ModuleIoAdapter(Module& module) : module_(module) {}
+
+	byte Z80_IoRead(word port, int tact) override;
+
+private:
+	Module& module_;
+};
+
+// One of the four CPUs, with its memory, its registers and its lines.
+class Module final
+{
+public:
+	Module(Board& board, int index);
+	~Module();
+
+	Module(const Module&) = delete;
+	Module& operator=(const Module&) = delete;
+
+	Board& board() { return board_; }
+	const Board& board() const { return board_; }
+	int index() const { return index_; }
+
+	Cpu& cpu() { return *cpu_; }
+	const Cpu& cpu() const { return *cpu_; }
+	ModuleMemory& memory() { return memory_; }
+
+	void ResetHard();
+
+	// Asserted by the board or by another module's port write.
+	void PrepareLocalReset();
+	void PrepareLocalInt() { local_int_ = true; }
+	void PrepareLocalNmi() { local_nmi_ = true; }
+	bool StopAddressWait() const { return stop_address_wait_; }
+
+	// One instruction, with the board's common lines. Returns true when this
+	// step entered HALT (the reference's halt-detection edge).
+	bool Step(bool signal_reset, bool common_int, bool common_nmi);
+
+	int LastSpent() const { return last_spent_; }
+
+	// ---- the module's written registers and paging
+	u8 Reg(int n) const { return regs_[n]; }
+	u8 P7ffd() const { return p7ffd_; }
+	void Set7FFD(u8 value, bool force = false);
+	int HeapOffset() const { return (regs_[0] & kReg0HeapMask) * 0x10000; }
+	u16 StopAddress() const { return static_cast<u16>(regs_[2] | (regs_[3] << 8)); }
+
+	// The heap address a ZX address maps to (ZxPolyModule.ramOffset2HeapAddress).
+	// The reference's array is 512K and its last two heaps would run past it;
+	// the address is masked into the array, which is only reachable from a
+	// register 0 the platform's own code never writes.
+	int HeapAddress(u16 addr) const;
+
+	// ---- memory, through the CPU's hooks
+	byte ReadMemoryByte(byte value);
+	bool WriteMemoryByte(u16 addr, u8 value);
+	void OnM1(u16 pc);
+
+	// ---- ports, as the board dispatches them
+	u8 ReadStatus3D00() const;
+	u8 ReadStatusRegister() const;
+	int ReadIoFrom(int reader, u16 port);
+	void WriteIoFrom(int reader, u16 port, u8 value);
+
+private:
+	void Remap();
+
+	Board& board_;
+	int index_;
+
+	ModuleMemory memory_;
+	eDevices devices_;
+	std::unique_ptr<Cpu> cpu_;
+	std::unique_ptr<ModuleIoAdapter> io_;
+
+	u8 p7ffd_ = 0;
+	u8 regs_[4] = {0, 0, 0, 0};
+
+	bool local_int_ = false;
+	bool local_nmi_ = false;
+	int local_reset_counter_ = 0;
+	int int_counter_ = -1;
+	int nmi_counter_ = -1;
+	int last_spent_ = 0;
+
+	bool active_register_reading_ = false;
+	int register_reading_counter_ = 0;
+	bool stop_address_wait_ = false;
+	u16 last_m1_address_ = 0;
+};
+
+// The board.
+class Board final
+{
+public:
+	Board();
+	~Board();
+
+	Board(const Board&) = delete;
+	Board& operator=(const Board&) = delete;
+
+	// Fill RAM with the platform's power-on noise (a fixed sequence: the
+	// reference draws it from an unseeded Random, which makes two runs of the
+	// same game start differently) and reset.
+	void PowerOn();
+
+	void Reset();
+
+	// The platform ROM: one 16K page, mirrored over the whole 0x0000 window.
+	void LoadRom(const u8* data, int size);
+
+	// One video frame: kFrameTStates of the master's time, then one iteration
+	// with the interrupt line asserted.
+	void RunFrame();
+
+	// Run until the frame counter has advanced by at least tstates. No
+	// interrupt: for tests and for bringing the machine to a known point.
+	void RunTStates(int tstates);
+
+	// One scheduler iteration: all four CPUs step once.
+	void Iterate(bool int_triggered);
+
+	int FrameCounter() const { return frame_counter_; }
+	bool FlashActive() const { return flash_; }
+	int IntCounter() const { return int_counter_; }
+
+	u8* Ram() { return ram_; }
+	const u8* Ram() const { return ram_; }
+	const u8* Rom() const { return rom_; }
+
+	Module& ModuleAt(int i) { return *modules_[i]; }
+	const Module& ModuleAt(int i) const { return *modules_[i]; }
+	Module& MutableModuleAt(int i) { return *modules_[i]; }
+
+	int MappedCpu() const { return (port3d00_ >> k3D00MappedShift) & 3; }
+	u8 Port3D00() const { return port3d00_; }
+	bool Port3D00Locked() const { return (port3d00_ & k3D00Block) != 0; }
+	bool SlaveWait() const { return (port3d00_ & k3D00WaitRelease) == 0; }
+	void Set3D00(u8 value, bool force);
+
+	u8 ReadPort(int module, u16 port, int tact);
+	void WritePort(int module, u16 port, u8 value, int tact);
+
+	u8 ReadRam(int address) const { return ram_[address & (kRamSize - 1)]; }
+	void WriteRam(int address, u8 value) { ram_[address & (kRamSize - 1)] = value; }
+
+	// ---- test trace: the step order of the last iterations, oldest first
+	void StartTrace() { trace_len_ = 0; trace_on_ = true; }
+	void StopTrace() { trace_on_ = false; }
+	const int* Trace() const { return trace_; }
+	int TraceLength() const { return trace_len_; }
+
+private:
+	void OnHaltDetected(int module);
+	u8 ReadBusIo(int module, u16 port);
+	void WriteBusIo(int module, u16 port, u8 value);
+	void DeviceWrite(int reader, u16 port, u8 value);
+
+	u8 ram_[kRamSize] = {};
+	u8 rom_[kRomSize] = {};
+	std::unique_ptr<Module> modules_[kModuleCount];
+
+	u8 port3d00_ = 0;
+	bool total_reset_ = false;
+	int reset_counter_ = 0;
+	bool local_reset_for_all_ = false;
+	bool common_nmi_ = false;
+
+	int frame_counter_ = 0;
+	int int_counter_ = 0;
+	bool flash_ = false;
+
+	int trace_[256] = {};
+	int trace_len_ = 0;
+	bool trace_on_ = false;
+};
+
+} // namespace zxpoly

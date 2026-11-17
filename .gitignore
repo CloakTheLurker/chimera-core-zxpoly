@@ -1,0 +1,30 @@
+# Build output
+build/
+build-*/
+*.o
+*.a
+*.la
+*.so
+*.dll
+*.exe
+*.wbx
+*.chimeraCore
+compile_commands.json
+
+# Local content that is not ours to publish: the provided editions of
+# commercial games, their sources, the reference jar, and the upstream
+# reference tree (see extern/zxpoly.pin).
+ROMs/
+bin/
+src/
+extern/zxpoly/
+
+# Test output
+cpu/tests/results-run/
+cpu/tests/results-new/
+
+# The SingleStep corpus is 106 MB in 1,617 files. It is GPL like the rest of
+# the test data but too large to keep here: tools/link-cpu-test-data.sh points
+# this directory at a checkout of MrKWatkins' EmulatorTestSuites. The other
+# suites' data is small and is committed.
+cpu/tests/data/Instruction/SingleStep/

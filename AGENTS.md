@@ -1,0 +1,68 @@
+# AGENTS.md - chimera-core-zxpoly
+
+ZX-Poly as a Chimera waterbox core. The machine is a native port of the Java
+emulator at <https://github.com/raydac/zxpoly> (2.4.1, GPL-3.0), which is kept
+in `extern/zxpoly` as the specification and as the reference the CPU is
+compared with. Read `docs/PLAN.md` before changing how the machine works: it is
+the design log, with every decision and the measurement behind it.
+
+The scope was set by the owner on 2026-11-17: ZX-Poly board mode only, `.zxp`
+snapshots only, a 640x512 picture with the full border, packages built locally
+and not published.
+
+## Layout
+
+- `cpu/` - the Z80, vendored from the QuickerSpeccyP fork of UnrealSpeccyP at
+  commit `29df5a9`, with its device headers, its test runner, the suites' data
+  and the fork's recorded results. `cpu/README.md` says what is where;
+  `cpu/LOCAL_CHANGES.md` says what this repository changed and why.
+- `core/` - the machine: `cpu.{h,cpp}` (one Z80, one instruction per step),
+  `board.{h,cpp}` (the 512K, the four modules, the scheduler, the ports, the
+  frame), `device_layer.cpp` (the base classes the vendored Z80 expects),
+  `zxpoly.h` (the platform's constants), and `tests/`.
+- `tools/` - the CPU differential (Java oracle and its two runners), the full
+  CPU suite runner, the SingleStep data linker, and the reference fetcher.
+- `docs/` - `PLAN.md` (design log) and `BUILDING.md` (requirements and steps).
+- `extern/zxpoly.pin` - the reference's tag and commit. The tree itself is
+  fetched by `tools/fetch-zxpoly.sh` and ignored by git: upstream carries
+  adapted commercial game data, which this repository must not contain.
+
+## Commands (in order)
+
+    tools/fetch-zxpoly.sh                          # once, if extern/zxpoly is absent
+    meson setup build/native . && meson compile -C build/native
+    meson test -C build/native                     # fast CPU suites + the board
+    tools/run-cpu-tests.sh                         # every CPU suite (~8 min)
+    tools/run-cpu-differential.sh                  # or .ps1; see docs/BUILDING.md
+
+Build in WSL Ubuntu, as the rest of this workspace does. The path contains
+spaces; meson and ninja handle it.
+
+## Rules
+
+- **The vendored CPU is not edited casually.** A hook it needs is added with a
+  note in `cpu/LOCAL_CHANGES.md`, and the suites must print the same numbers as
+  `cpu/tests/results/` afterwards. They are the reason this CPU was chosen; a
+  change that lowers a number is a red test.
+- **The differential is the port's proof.** When the CPU changes, run
+  `tools/run-cpu-differential.sh` with several seeds and say how many cases
+  matched. A case that cannot be compared is reported as such, never counted as
+  a pass.
+- **The reference is the specification.** Where this port departs from it
+  (virtual frame time, instruction-boundary signals, deterministic noise), the
+  departure is written in `docs/PLAN.md` with its reason, and the differential's
+  skips are the visible edge of it.
+- **No game, no ROM image, no `.trd` and no `.sze` is committed.** The
+  platform's own ROM is inside the reference's jar and arrives in milestone 2;
+  the provided games stay outside the repository.
+- **Plain language**, as in the rest of this workspace: write "test" rather than
+  "leg", "passes" rather than "is green", and say what was skipped and why.
+- **Commits.** Subject `type(scope): what changed`; body what changed, why, and
+  how it was tested, with the numbers. Stage explicit paths. No amending, no
+  force push.
+
+## What is the owner's to decide
+
+Publishing a repository or a package, a place in Chimera's list of cores,
+anything a licence does not plainly allow, and any change to the agreed scope
+(a board mode, the media that are accepted, the picture's size).

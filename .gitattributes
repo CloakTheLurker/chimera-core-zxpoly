@@ -1,0 +1,17 @@
+# Keep line endings as they are in the repository; the guest build is sensitive
+# to them and several tools here diff the vendored files.
+* text=auto eol=lf
+
+# Test data and reference material that is genuinely binary.
+*.z80 binary
+*.szx binary
+*.sna binary
+*.prom binary
+*.rom binary
+*.tap binary
+*.trd binary
+*.scr binary
+*.bin binary
+*.gif binary
+*.png binary
+*.gz binary
