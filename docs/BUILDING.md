@@ -118,7 +118,20 @@ The same package is what a CSX build reads. Its 1.0.0 test suite is C#
 (`dotnet build source/gui/Chimera.Tests.Client.Common`), needs the 1.0.0
 engine's DLLs beside it, and finds the package through `CHIMERA_CORES_DIR`; the
 package tests and the language and mnemonic tests are the ones that judge a
-package.
+package. The build's output goes to `<tree>/build/tests`, which is where the
+engine's DLLs are copied; the filters are `FullyQualifiedName~InstalledCorePackages`
+(17) and `FullyQualifiedName~CoreLanguageTable|FullyQualifiedName~Mnemonic` (14).
+
+A 1.0.0 Windows bundle runs the package for real, with no display:
+
+    Chimera.exe --headless --chromeless --core <package>.chimeraCore \
+      --dump-type imagesequence --dump-name <folder>\shot.png \
+      --dump-length 120 --dump-close <game>.zxp
+
+That opens the `.zxp` as Chimera opens a rom, runs 120 frames and writes each
+one as a PNG (the image writer needs the name to end in `.png` or `.jpg`);
+`shot_0.png` is what the machine drew. `--dump-frames` lists particular frame
+indices instead.
 
 # What is not there yet
 

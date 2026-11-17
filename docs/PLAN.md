@@ -526,6 +526,15 @@ and checks the ports, the CPU registers (including the shadow sets, I and R), IM
 the IFF flags, the video mode and the border, and that a truncated file is
 refused: 23 tests in all.
 
+The package was checked where it is actually used. Chimera's own
+`test-packages` passes 24/24 on it, and a 1.0.0 CSX build's C# suite passes
+17/17 package tests and 14/14 language/mnemonic tests. Run headless through the
+1.0.0 Windows bundle (`--headless --chromeless --core <package> --dump-type
+imagesequence`), flyshark and Alien8 open from their `.zxp` and draw their own
+loaders at 640x512 with the platform's palette (117 frames dumped of 120 asked,
+the rest dropped by the dump). That is the direct-open mount; the project-style
+mount (the bare file name in `rom.name`) is the gate's `m0-snapshot` leg.
+
 What this leaves for the last milestone: savestates (the waterbox arena carries
 the machine; they need exercising, not code), and the tape and disk images the
 scope put after the snapshots.
