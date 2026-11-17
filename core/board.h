@@ -8,9 +8,12 @@
  *     works in, and its four 16K banks map that heap at 0x0000 (RAM or ROM),
  *     0x4000 (heap page 5), 0x8000 (heap page 2) and 0xC000 (the page 7FFD
  *     selects);
- *   - one iteration steps all four CPUs once, in an order that rotates by the
- *     low bits of the frame counter, and the frame counter advances by the
- *     master's instruction length (the slaves do not gate the clock);
+ *   - one iteration steps all four CPUs once, in the reference's own order for
+ *     the frame counter's low two bits (not a rotation: see kStepOrder in
+ *     board.cpp), and the frame counter advances by the master's instruction
+ *     length (the slaves do not gate the clock);
+ *   - the slaves' wait line is taken before the iteration's steps, so a 3D00
+ *     write by the master inside an iteration reaches them in the next one;
  *   - a frame is kFrameTStates of the master's time, after which the interrupt
  *     is delivered for one iteration, exactly as the reference's 20 ms tick
  *     delivers it once per tick.
@@ -22,6 +25,7 @@
  */
 #pragma once
 
+#include <cstdio>
 #include <memory>
 
 #include "cpu.h"
@@ -117,7 +121,25 @@ public:
 	void PrepareLocalReset();
 	void PrepareLocalInt() { local_int_ = true; }
 	void PrepareLocalNmi() { local_nmi_ = true; }
+	/** ZxPolyModule.preStep's prepareWaitSignal: the board computes the slave
+	 * wait line once per iteration, before any module steps, so a 3D00 write by
+	 * the master during the iteration is seen by the slaves only in the next
+	 * one. */
+	void PrepareWaitSignal(bool board_slave_wait)
+	{
+		wait_signal_ = stop_address_wait_ || (index_ != 0 && board_slave_wait);
+	}
 	bool StopAddressWait() const { return stop_address_wait_; }
+	u16 LastM1Address() const { return last_m1_address_; }
+
+	// The internal lines and counters, for the boot trace.
+	int NmiCounter() const { return nmi_counter_; }
+	int IntCounter() const { return int_counter_; }
+	bool LocalNmi() const { return local_nmi_; }
+	bool WaitSignal() const { return wait_signal_; }
+	int RegisterReadingCounter() const { return register_reading_counter_; }
+	bool ActiveRegisterReading() const { return active_register_reading_; }
+	int LocalResetCounter() const { return local_reset_counter_; }
 
 	// One instruction, with the board's common lines. Returns true when this
 	// step entered HALT (the reference's halt-detection edge).
@@ -173,6 +195,7 @@ private:
 	bool active_register_reading_ = false;
 	int register_reading_counter_ = 0;
 	bool stop_address_wait_ = false;
+	bool wait_signal_ = false;
 	u16 last_m1_address_ = 0;
 };
 
@@ -228,10 +251,29 @@ public:
 	u8 ReadPort(int module, u16 port, int tact);
 	void WritePort(int module, u16 port, u8 value, int tact);
 
-	u8 ReadRam(int address) const { return ram_[address & (kRamSize - 1)]; }
-	void WriteRam(int address, u8 value) { ram_[address & (kRamSize - 1)] = value; }
+	// ---- keyboard: the matrix port 0xFE reads (one byte per row, a 0 bit a
+	// key held down). The input layer will fill it; a fresh machine has no key
+	// pressed, so every row reads 0x1F.
+	void SetKeyRow(int row, u8 bits) { key_rows_[row & 7] = bits; }
+	u8 KeyboardValue(u16 port) const;
 
-	// ---- test trace: the step order of the last iterations, oldest first
+	u8 ReadRam(int address) const { return ram_[address & (kRamSize - 1)]; }
+	void WriteRam(int address, u8 value)
+	{
+		const int a = address & (kRamSize - 1);
+		if(watch_addr_ >= 0 && a == watch_addr_)
+		{
+			const Module& m = *modules_[current_module_];
+			std::printf("watch t=%d frame=%d module=%d addr=%05X value=%02X pc=%04X m1=%04X sp=%04X\n",
+				frame_counter_, iteration_, current_module_, a, value, m.cpu().PC(),
+				m.LastM1Address(), m.cpu().SP());
+		}
+		ram_[a] = value;
+	}
+	void WatchRam(int address) { watch_addr_ = address; }
+
+	// ---- test trace: the step order of the last iterations, oldest first, each
+	// packed as four 2-bit module indices, first stepper in the lowest bits
 	void StartTrace() { trace_len_ = 0; trace_on_ = true; }
 	void StopTrace() { trace_on_ = false; }
 	const int* Trace() const { return trace_; }
@@ -259,6 +301,30 @@ public:
 	int PortTraceLength() const { return port_log_len_; }
 	int PortTraceDropped() const { return port_log_dropped_; }
 
+	// ---- iteration trace: one line per scheduler iteration, in the same form
+	// the boot oracle prints, so two runs can be diffed iteration by iteration.
+	// A boot that agrees at frame boundaries but not here has a real difference,
+	// not a frame-cut one.
+	void StartIterationTrace(int from, int count)
+	{
+		iteration_ = 0;
+		iter_trace_from_ = from;
+		iter_trace_count_ = count;
+	}
+	/** Print every iteration whose frame counter falls in [from_t, to_t). */
+	void StartIterationTraceRange(long long from_t, long long to_t)
+	{
+		iter_trace_t_from_ = from_t;
+		iter_trace_t_to_ = to_t;
+	}
+	void StopIterationTrace()
+	{
+		iter_trace_from_ = -1;
+		iter_trace_count_ = 0;
+		iter_trace_t_from_ = -1;
+		iter_trace_t_to_ = -1;
+	}
+
 private:
 	void OnHaltDetected(int module);
 	u8 ReadBusIo(int module, u16 port);
@@ -270,6 +336,7 @@ private:
 	std::unique_ptr<Module> modules_[kModuleCount];
 
 	u8 port3d00_ = 0;
+	u8 key_rows_[8] = {0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F};
 	bool total_reset_ = false;
 	int reset_counter_ = 0;
 	bool local_reset_for_all_ = false;
@@ -278,6 +345,8 @@ private:
 	int frame_counter_ = 0;
 	int int_counter_ = 0;
 	bool flash_ = false;
+	int watch_addr_ = -1;
+	int current_module_ = 0;
 
 	int trace_[256] = {};
 	int trace_len_ = 0;
@@ -290,7 +359,14 @@ private:
 	bool port_trace_filter_ = false;
 	u8 port_seen_[0x10000] = {};
 
+	int iteration_ = 0;
+	int iter_trace_from_ = -1;
+	int iter_trace_count_ = 0;
+	long long iter_trace_t_from_ = -1;
+	long long iter_trace_t_to_ = -1;
+
 	void RecordPort(int module, u16 port, u8 value, bool write);
+	void TraceIteration();
 };
 
 } // namespace zxpoly

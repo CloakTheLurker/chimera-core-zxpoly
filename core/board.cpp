@@ -190,7 +190,7 @@ bool Module::Step(bool signal_reset, bool common_int, bool common_nmi)
 
 	Cpu::Signals signals;
 	signals.reset = reset_line;
-	signals.wait = stop_address_wait_ || (index_ != 0 && board_.SlaveWait());
+	signals.wait = wait_signal_;
 	signals.int_line = int_counter_ >= 0;
 	signals.nmi_line = nmi_counter_ >= 0;
 
@@ -275,7 +275,7 @@ u8 Module::ReadStatusRegister() const
 {
 	u8 result = 0;
 	if(cpu_->Halted()) result = static_cast<u8>(result | kReg0ReadHalt);
-	if(stop_address_wait_ || (index_ != 0 && board_.SlaveWait()))
+	if(wait_signal_)
 	{
 		result = static_cast<u8>(result | kReg0ReadWait);
 	}
@@ -404,20 +404,40 @@ void Board::Iterate(bool int_triggered)
 		for(auto& m : modules_) m->SystemReset();
 	}
 
+	// The reference's preStep: every module latches the board's slave-wait
+	// state before any of them steps. A 3D00 write in this iteration therefore
+	// reaches the slaves in the next iteration, whichever position the master
+	// has in the step order.
+	{
+		const bool slave_wait = SlaveWait();
+		for(auto& m : modules_) m->PrepareWaitSignal(slave_wait);
+	}
+
 	bool halted[kModuleCount] = {false, false, false, false};
 
-	// The step order rotates with the low bits of the frame counter, as
-	// Motherboard.step does, so no CPU is always first.
-	const int order = frame_counter_ & 3;
+	// The step order is the table Motherboard.step uses, chosen by the low two
+	// bits of the frame counter. It is not a plain rotation: module 0 is placed
+	// so that a register or 3D00 write reaches the slave in the same iteration
+	// at the phases the platform relies on.
+	static const int kStepOrder[4][4] = {
+		{0, 3, 2, 1},
+		{1, 2, 0, 3},
+		{3, 0, 1, 2},
+		{2, 3, 1, 0},
+	};
+	const int phase = frame_counter_ & 3;
+	const int* order = kStepOrder[phase];
 	for(int k = 0; k < kModuleCount; ++k)
 	{
-		const int i = (k + order) & 3;
+		const int i = order[k];
+		current_module_ = i;
 		halted[i] = modules_[i]->Step(signal_reset, int_triggered, common_nmi_);
-		if(local_reset_for_all_)
+		// The reference checks for a 3D00 reset write after module 0's step
+		// only, and returns before it counts the iteration.
+		if(i == 0 && local_reset_for_all_)
 		{
-			// A 3D00 reset write happened inside that step: the reference
-			// returns before it counts the iteration.
 			common_nmi_ = false;
+			TraceIteration();
 			return;
 		}
 	}
@@ -433,7 +453,43 @@ void Board::Iterate(bool int_triggered)
 		}
 	}
 
-	if(trace_on_ && trace_len_ < 256) trace_[trace_len_++] = order;
+	if(trace_on_ && trace_len_ < 256)
+	{
+		trace_[trace_len_++] = order[0] | (order[1] << 2) | (order[2] << 4) | (order[3] << 6);
+	}
+
+	TraceIteration();
+}
+
+void Board::TraceIteration()
+{
+	if(iter_trace_t_from_ >= 0 && frame_counter_ >= iter_trace_t_from_
+		&& frame_counter_ < iter_trace_t_to_)
+	{
+		std::printf("T %d 3D00=%02X", frame_counter_, port3d00_);
+		for(int i = 0; i < kModuleCount; ++i)
+		{
+			const Module& m = *modules_[i];
+			std::printf(" pc%d=%04X sp%d=%04X r%d=%02X h%d=%d m%d=%04X regs%d=%02X,%02X,%02X,%02X"
+				" n%d=%d l%d=%d i%d=%d w%d=%d s%d=%d c%d=%d a%d=%d L%d=%d",
+				i, m.cpu().PC(), i, m.cpu().SP(), i, m.cpu().R(), i, m.cpu().Halted() ? 1 : 0,
+				i, m.LastM1Address(),
+				i, m.Reg(0), m.Reg(1), m.Reg(2), m.Reg(3),
+				i, m.NmiCounter(), i, m.LocalNmi() ? 1 : 0, i, m.IntCounter(),
+				i, m.WaitSignal() ? 1 : 0, i, m.StopAddressWait() ? 1 : 0,
+				i, m.RegisterReadingCounter(), i, m.ActiveRegisterReading() ? 1 : 0,
+				i, m.LocalResetCounter());
+		}
+		std::printf("\n");
+	}
+	if(iter_trace_from_ >= 0 && iteration_ >= iter_trace_from_
+		&& iteration_ < iter_trace_from_ + iter_trace_count_)
+	{
+		std::printf("it %d t=%d 3D00=%02X pc0=%04X pc1=%04X pc2=%04X pc3=%04X\n", iteration_,
+			frame_counter_, port3d00_, modules_[0]->cpu().PC(), modules_[1]->cpu().PC(),
+			modules_[2]->cpu().PC(), modules_[3]->cpu().PC());
+	}
+	++iteration_;
 }
 
 void Board::RunFrame()
@@ -538,8 +594,9 @@ u8 Board::ReadBusIo(int module, u16 port)
 	}
 
 	// The reference asks every device and combines the answers; with only the
-	// modules present, a port nothing answers reads as an idle bus.
-	int result = -1;
+	// modules and the keyboard present, a port nothing answers reads as an idle
+	// bus.
+	int result = (port & 0xFF) == (kPortFe & 0xFF) ? KeyboardValue(port) : -1;
 	for(int i = 0; i < kModuleCount; ++i)
 	{
 		const int data = modules_[i]->ReadIoFrom(module, port);
@@ -549,6 +606,21 @@ u8 Board::ReadBusIo(int module, u16 port)
 	result = result < 0 ? 0xFF : (result & 0xFF);
 	if(port_trace_on_) RecordPort(module, port, static_cast<u8>(result), false);
 	return static_cast<u8>(result);
+}
+
+u8 Board::KeyboardValue(u16 port) const
+{
+	// KeyboardKempstonAndTapeIn.readKeyboardAndTap: the high byte of the port
+	// selects the rows (a 0 bit selects its row) and the five key bits are the
+	// AND of the selected rows. Bits 5 and 7 always read as 1; the tape input,
+	// bit 6, is 0 while no tape is playing.
+	u8 result = 0x1F;
+	const u8 rows = static_cast<u8>(~(port >> 8));
+	for(int i = 0; i < 8; ++i)
+	{
+		if(rows & (1 << i)) result = static_cast<u8>(result & key_rows_[i]);
+	}
+	return static_cast<u8>(result | 0xA0);
 }
 
 void Board::WritePort(int module, u16 port, u8 value, int)

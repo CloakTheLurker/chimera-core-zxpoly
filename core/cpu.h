@@ -109,6 +109,12 @@ public:
 private:
 	int module_index_;
 	bool int_deferred_ = false;  // EI delay: the next instruction runs before an interrupt
+	// The reference's Z80 latches an NMI on the edge of the line
+	// (Z80.step: nmiTrigger |= isHiLoFront(...)), so an NMI raised while the
+	// CPU is held in nWAIT is still delivered at the next instruction
+	// boundary, long after the line has gone inactive again.
+	bool nmi_trigger_ = false;
+	bool prev_nmi_line_ = false;
 	xZ80::eZ80::eHandlerIo* io_ = nullptr;
 };
 

@@ -27,13 +27,26 @@ $java = Join-Path $Jdk "bin/java.exe"
 $javac = Join-Path $Jdk "bin/javac.exe"
 if (-not (Test-Path $javac)) { Write-Error "no javac in $Jdk (set -Jdk to a JDK 22 or newer)" }
 
+# The reference's classes are class-file version 66, so an older javac cannot
+# even read the jar: it reports "cannot find symbol" for every imported class.
+$version = (& $javac -version 2>&1) -join ' '
+if ($version -match 'javac (\d+)' -and [int]$matches[1] -lt 22) {
+    Write-Error "$javac is $version; the reference needs a JDK 22 or newer (set -Jdk or JAVA_HOME)"
+}
+
 New-Item -ItemType Directory -Force $classes | Out-Null
 & $javac -cp $jar -d $classes tools/boot-oracle/BootOracle.java
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-wsl -d Ubuntu -- bash -lc "cd $wslRoot && ./build/native/run-native --frames $Frames --dump-state" > build/boot-native.txt
-& $java -cp "$jar;$classes" BootOracle --rom core/rom/zxpolytest.prom --frames $Frames > build/boot-reference.txt
+# Only the state lines: run-native also prints its frame/audio/video hashes,
+# which the reference's dump does not have.
+$native = wsl -d Ubuntu -- bash -lc "cd $wslRoot && ./build/native/run-native --frames $Frames --dump-state"
+$native | Select-String -Pattern '^(state|cpu|module)' | ForEach-Object { $_.Line } |
+    Set-Content -Encoding ascii build/boot-native.txt
+$reference = & $java -cp "$jar;$classes" BootOracle --rom core/rom/zxpolytest.prom --frames $Frames
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$reference | Select-String -Pattern '^(state|cpu|module)' | ForEach-Object { $_.Line } |
+    Set-Content -Encoding ascii build/boot-reference.txt
 
 $diff = Compare-Object (Get-Content build/boot-reference.txt) (Get-Content build/boot-native.txt)
 if ($null -eq $diff) {

@@ -18,6 +18,13 @@ Cpu::Cpu(eMemory* memory, eDevices* devices, int module_index)
 
 int Cpu::StepOnce(const Signals& signals)
 {
+	// The NMI line is edge-latched before anything else, as the reference's
+	// Z80.step does: a pulse raised while the CPU is parked in nWAIT or in the
+	// middle of a reset is remembered and taken at the next instruction
+	// boundary, even though the line has gone inactive by then.
+	if(signals.nmi_line && !prev_nmi_line_) nmi_trigger_ = true;
+	prev_nmi_line_ = signals.nmi_line;
+
 	// nWAIT held low: the board parks the CPU, which spends one T-state per
 	// step held there, exactly as the reference's signal-level step does. No
 	// instruction progresses, and the module's interrupt and NMI hold counters
@@ -41,7 +48,7 @@ int Cpu::StepOnce(const Signals& signals)
 		return spent;
 	}
 
-	const bool take_nmi = signals.nmi_line;
+	const bool take_nmi = nmi_trigger_;
 	const bool take_int = signals.int_line && iff1 && !int_deferred_;
 	if(take_nmi || take_int)
 	{
@@ -49,6 +56,7 @@ int Cpu::StepOnce(const Signals& signals)
 		// flight and accepts the interrupt at its end, so the interrupt lands
 		// after an instruction rather than in place of one. A halted CPU spends
 		// its halt cycle first.
+		u8 opcode = 0;
 		if(halted)
 		{
 			t += 4;
@@ -56,17 +64,36 @@ int Cpu::StepOnce(const Signals& signals)
 		}
 		else
 		{
-			const bool is_ei = memory->Read(pc) == 0xFB;
+			opcode = memory->Read(pc);
+			const bool is_ei = opcode == 0xFB;
 			Step();
 			int_deferred_ = is_ei;
+			// Z80.doHalt leaves PC on the HALT opcode, and the halt cycle
+			// re-fetches it; the vendored step has already moved past it.
+			if(halted) --pc;
 		}
-		if(take_nmi) Nmi();
-		else Int();
+		// Z80.stepAllowsInterruption: DI and EI do not accept an interrupt at
+		// their own end, NMI included, so the latched NMI waits for the next
+		// instruction boundary. (The reference also withholds it after an ED
+		// opcode it does not implement; this port does not model that.)
+		const bool allows = opcode != 0xF3 && opcode != 0xFB;
+		if(take_nmi)
+		{
+			if(allows)
+			{
+				nmi_trigger_ = false;
+				Nmi();
+			}
+		}
+		else
+		{
+			Int();
+		}
 	}
 	else if(halted)
 	{
-		// The halt cycle: the CPU refetches and executes NOP at PC, spending
-		// 4 T-states and advancing R, until an interrupt arrives.
+		// The halt cycle: 4 T-states and one refresh, as the reference's
+		// re-fetch of the HALT opcode, until an interrupt arrives.
 		t += 4;
 		r_low = ((r_low + 1)&0x7f)|(r_low&0x80);
 	}
@@ -77,6 +104,7 @@ int Cpu::StepOnce(const Signals& signals)
 		const bool is_ei = memory->Read(pc) == 0xFB;
 		Step();
 		int_deferred_ = is_ei;
+		if(halted) --pc;
 	}
 
 	const int spent = t;

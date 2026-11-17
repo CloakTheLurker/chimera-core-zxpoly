@@ -34,6 +34,59 @@ public final class BootOracle {
     private static final int RAM_BYTES = 512 * 1024;
     private static final long FNV_SEED = 0xCBF29CE484222325L;
     private static final long FNV_PRIME = 0x100000001B3L;
+    /** With --no-int the frame interrupt is never delivered: both machines then
+     * run the same instruction stream whatever the frame cut does. */
+    private static boolean noInt = false;
+    /** BOOT_TRACE_T=from:to prints every step whose frame counter lands in the
+     * window, in the form the port's --trace-t prints. */
+    private static long traceTFrom = -1;
+    private static long traceTTo = -1;
+
+    private static void step(final Motherboard board, final boolean intReached) {
+        board.step(false, false, false, intReached, true);
+        if (traceTFrom >= 0) {
+            final long t = board.getFrameTiStates();
+            if (t >= traceTFrom && t < traceTTo) {
+                printT(board, t);
+            }
+        }
+    }
+
+    private static void printT(final Motherboard board, final long t) {
+        final StringBuilder line = new StringBuilder();
+        line.append("T ").append(t)
+                .append(" 3D00=").append(String.format("%02X", board.get3D00()));
+        for (int i = 0; i < 4; ++i) {
+            final ZxPolyModule module = board.getModules()[i];
+            final Z80 cpu = module.getCpu();
+            final byte[] ports = new byte[5];
+            module.fillArrayByPortValues(ports);
+            line.append(String.format(" pc%d=%04X sp%d=%04X r%d=%02X h%d=%d m%d=%04X regs%d=%02X,%02X,%02X,%02X",
+                    i, cpu.getRegister(Z80.REG_PC), i, cpu.getRegister(Z80.REG_SP),
+                    i, cpu.getRegister(Z80.REG_R), i,
+                    (cpu.getState() & Z80.SIGNAL_OUT_nHALT) == 0 ? 1 : 0,
+                    i, module.getLastM1Address(),
+                    i, ports[1] & 0xFF, ports[2] & 0xFF, ports[3] & 0xFF, ports[4] & 0xFF));
+            line.append(String.format(" n%d=%s l%d=%s i%d=%s w%d=%s s%d=%s c%d=%s a%d=%s L%d=%s",
+                    i, field(module, "nmiTiStatesCounter"), i, field(module, "localNmi"),
+                    i, field(module, "intTiStatesCounter"), i, field(module, "waitSignal"),
+                    i, field(module, "stopAddressWait"), i, field(module, "registerReadingCounter"),
+                    i, field(module, "activeRegisterReading"), i, field(module, "localResetCounter")));
+        }
+        System.out.println(line);
+    }
+
+    /** A private field of the reference module, for the trace: its internals are
+     * the only place the difference between the two machines becomes visible. */
+    private static Object field(final Object o, final String name) {
+        try {
+            final java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(o);
+        } catch (final ReflectiveOperationException e) {
+            return "?";
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         String romPath = "core/rom/zxpolytest.prom";
@@ -41,8 +94,12 @@ public final class BootOracle {
         for (int i = 0; i < args.length; ++i) {
             if ("--rom".equals(args[i])) romPath = args[++i];
             else if ("--frames".equals(args[i])) frames = Integer.parseInt(args[++i]);
+            else if ("--no-int".equals(args[i])) noInt = true;
             else if ("--help".equals(args[i])) {
-                System.out.println("usage: BootOracle [--rom FILE] [--frames N]");
+                System.out.println("usage: BootOracle [--rom FILE] [--frames N] [--no-int]"
+                        + " [--iterations N] [--until-tstates T] [--until-pc HEX]");
+                System.out.println("env: BOOT_TRACE_FRAMES, BOOT_TRACE_T=FROM:TO, BOOT_ITER_TRACE=FROM:COUNT,"
+                        + " BOOT_RAM_HEAPS, BOOT_DUMP_RAM=FILE");
                 return;
             }
         }
@@ -72,18 +129,111 @@ public final class BootOracle {
 
         final int tstatesFrame = TimingProfile.PENTAGON128.tstatesFrame;
         final boolean traceFrames = System.getenv("BOOT_TRACE_FRAMES") != null;
-        for (int frame = 0; frame < frames; ++frame) {
-            while (board.getFrameTiStates() < tstatesFrame) {
-                board.step(false, false, false, false, true);
+        final String traceT = System.getenv("BOOT_TRACE_T");
+        if (traceT != null && traceT.contains(":")) {
+            final String[] parts = traceT.split(":");
+            traceTFrom = Long.parseLong(parts[0]);
+            traceTTo = Long.parseLong(parts[1]);
+        }
+        int iterations = -1;
+        long untilTstates = -1;
+        int untilPc = -1;
+        for (int i = 0; i < args.length; ++i) {
+            if ("--iterations".equals(args[i])) iterations = Integer.parseInt(args[++i]);
+            else if ("--until-tstates".equals(args[i])) untilTstates = Long.parseLong(args[++i]);
+            else if ("--until-pc".equals(args[i])) untilPc = Integer.parseInt(args[++i], 16);
+        }
+        if (untilPc >= 0) {
+            while (board.getModules()[0].getCpu().getRegister(Z80.REG_PC) != untilPc
+                    && board.getFrameTiStates() < 200000000) {
+                step(board, false);
             }
-            board.step(false, false, false, true, true);
+            dump(board, 0, tstatesFrame);
+            return;
+        }
+        if (untilTstates >= 0) {
+            // Run until the T-state total reaches the target, stopping where the
+            // port's own run stopped: a whole instruction's worth of T-states is
+            // also a boundary in the reference's finer (per-prefix) accounting.
+            while (board.getFrameTiStates() < untilTstates) {
+                step(board, false);
+            }
+            dump(board, 0, tstatesFrame);
+            return;
+        }
+        if (iterations >= 0) {
+            // Instruction-boundary mode: no frame loop and no interrupt, so the
+            // two machines run the same step sequence and a difference is a real
+            // difference, not a frame cut.
+            for (int i = 0; i < iterations; ++i) {
+                step(board, false);
+            }
+            dump(board, 0, tstatesFrame);
+            return;
+        }
+        final String iterTrace = System.getenv("BOOT_ITER_TRACE");
+        int iterFrom = -1, iterCount = 0;
+        if (iterTrace != null && iterTrace.contains(":")) {
+            final String[] parts = iterTrace.split(":");
+            iterFrom = Integer.parseInt(parts[0]);
+            iterCount = Integer.parseInt(parts[1]);
+        }
+        int iteration = 0;
+        for (int frame = 0; frame < frames; ++frame) {
+            final int target = (frame + 1) * tstatesFrame;
+            if (noInt) {
+                while (board.getFrameTiStates() < target) {
+                    step(board, false);
+                    if (iteration >= iterFrom && iteration < iterFrom + iterCount) {
+                        printIteration(board, iteration);
+                    }
+                    ++iteration;
+                }
+            } else {
+                while (board.getFrameTiStates() < tstatesFrame) {
+                    step(board, false);
+                    if (iteration >= iterFrom && iteration < iterFrom + iterCount) {
+                        printIteration(board, iteration);
+                    }
+                    ++iteration;
+                }
+                step(board, true);
+                ++iteration;
+            }
             if (traceFrames) {
                 System.out.printf("frame %d counter=%d 3D00=%02X%n", frame, board.getFrameTiStates(),
                         board.get3D00());
+                for (int i = 0; i < 4; ++i) {
+                    final ZxPolyModule module = board.getModules()[i];
+                    final Z80 cpu = module.getCpu();
+                    final byte[] ports = new byte[5];
+                    module.fillArrayByPortValues(ports);
+                    System.out.printf(
+                            "  m%d pc=%04X af=%04X bc=%04X de=%04X hl=%04X sp=%04X halt=%d regs=%02X,%02X,%02X,%02X 7ffd=%02X m1=%04X%n",
+                            i, cpu.getRegister(Z80.REG_PC), cpu.getRegisterPair(Z80.REGPAIR_AF),
+                            cpu.getRegisterPair(Z80.REGPAIR_BC), cpu.getRegisterPair(Z80.REGPAIR_DE),
+                            cpu.getRegisterPair(Z80.REGPAIR_HL), cpu.getRegister(Z80.REG_SP),
+                            (cpu.getState() & Z80.SIGNAL_OUT_nHALT) == 0 ? 1 : 0,
+                            ports[1] & 0xFF, ports[2] & 0xFF, ports[3] & 0xFF, ports[4] & 0xFF,
+                            module.read7FFD(), module.getLastM1Address());
+                }
             }
         }
 
         dump(board, frames, tstatesFrame);
+    }
+
+    /** One scheduler iteration: what every CPU's PC is and where the frame is. */
+    private static void printIteration(final Motherboard board, final int iteration) {
+        final StringBuilder line = new StringBuilder();
+        line.append("it ").append(iteration)
+                .append(" t=").append(board.getFrameTiStates())
+                .append(" 3D00=").append(String.format("%02X", board.get3D00()));
+        for (int i = 0; i < 4; ++i) {
+            line.append(" pc").append(i).append('=')
+                    .append(String.format("%04X", board.getModules()[i].getCpu().getRegister(Z80.REG_PC)));
+        }
+        System.out.println(line);
     }
 
     /** The core's power-on RAM: xorshift32 from a fixed seed, over the whole 512K. */
@@ -126,10 +276,45 @@ public final class BootOracle {
         m0.fillPortByValues(ports[0] & 0xFF, ports[1] & 0xFF, ports[2] & 0xFF, ports[3] & 0xFF,
                 ports[4] & 0xFF);
 
-        final long tstates = (long) frames * tstatesFrame + board.getFrameTiStates();
+        final long tstates = noInt
+                ? board.getFrameTiStates()
+                : (long) frames * tstatesFrame + board.getFrameTiStates();
         System.out.printf("state frames=%d tstates=%d ram=%016x frameCounter=%d board3D00=%02X mapped=%d%n",
                 frames, tstates, hash, board.getFrameTiStates(), board.get3D00(),
                 board.getMappedCpuIndex());
+
+        if (System.getenv("BOOT_RAM_HEAPS") != null) {
+            for (int heap = 0; heap < 8; ++heap) {
+                m0.fillPortByValues(ports[0] & 0xFF, heap, ports[2] & 0xFF, ports[3] & 0xFF,
+                        ports[4] & 0xFF);
+                long h = FNV_SEED;
+                for (int i = 0; i < 0x10000; ++i) {
+                    h ^= m0.readHeap(i) & 0xFF;
+                    h *= FNV_PRIME;
+                }
+                System.out.printf("ramheap %d %016x%n", heap, h);
+            }
+            m0.fillPortByValues(ports[0] & 0xFF, ports[1] & 0xFF, ports[2] & 0xFF, ports[3] & 0xFF,
+                    ports[4] & 0xFF);
+        }
+
+        if (System.getenv("BOOT_DUMP_RAM") != null) {
+            final byte[] ram = new byte[RAM_BYTES];
+            for (int heap = 0; heap < 8; ++heap) {
+                m0.fillPortByValues(ports[0] & 0xFF, heap, ports[2] & 0xFF, ports[3] & 0xFF,
+                        ports[4] & 0xFF);
+                for (int i = 0; i < 0x10000; ++i) {
+                    ram[heap * 0x10000 + i] = (byte) m0.readHeap(i);
+                }
+            }
+            m0.fillPortByValues(ports[0] & 0xFF, ports[1] & 0xFF, ports[2] & 0xFF, ports[3] & 0xFF,
+                    ports[4] & 0xFF);
+            try {
+                Files.write(Path.of(System.getenv("BOOT_DUMP_RAM")), ram);
+            } catch (final java.io.IOException e) {
+                throw new RuntimeException(e);
+            }
+        }
 
         for (int i = 0; i < 4; ++i) {
             final ZxPolyModule module = board.getModules()[i];

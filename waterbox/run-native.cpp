@@ -49,6 +49,18 @@ int main(int argc, char** argv)
 	bool dump_last = false;
 	bool dump_state = false;
 	bool port_trace = false;
+	bool trace_frames = false;
+	bool no_int = false;
+	bool ram_pages = false;
+	const char* dump_ram = nullptr;
+	int watch_addr = -1;
+	int iterations = -1;
+	long long until_tstates = -1;
+	int until_pc = -1;
+	int iter_from = -1;
+	int iter_count = 0;
+	long long trace_t_from = -1;
+	long long trace_t_to = -1;
 	int trace_from = -1;
 
 	for(int i = 1; i < argc; ++i)
@@ -61,11 +73,57 @@ int main(int argc, char** argv)
 		else if(std::strcmp(argv[i], "--dump-last") == 0) dump_last = true;
 		else if(std::strcmp(argv[i], "--dump-state") == 0) dump_state = true;
 		else if(std::strcmp(argv[i], "--port-trace") == 0) port_trace = true;
+		else if(std::strcmp(argv[i], "--trace-frames") == 0) trace_frames = true;
+		else if(std::strcmp(argv[i], "--no-int") == 0) no_int = true;
+		else if(std::strcmp(argv[i], "--ram-pages") == 0) ram_pages = true;
+		else if(std::strcmp(argv[i], "--dump-ram") == 0 && i + 1 < argc) dump_ram = argv[++i];
+		else if(std::strcmp(argv[i], "--watch-addr") == 0 && i + 1 < argc)
+			watch_addr = static_cast<int>(std::strtol(argv[++i], nullptr, 16));
+		else if(std::strcmp(argv[i], "--iterations") == 0 && i + 1 < argc) iterations = std::atoi(argv[++i]);
+		else if(std::strcmp(argv[i], "--until-tstates") == 0 && i + 1 < argc)
+			until_tstates = std::strtoll(argv[++i], nullptr, 10);
+		else if(std::strcmp(argv[i], "--until-pc") == 0 && i + 1 < argc)
+			until_pc = std::strtol(argv[++i], nullptr, 16);
+		else if(std::strcmp(argv[i], "--trace-t") == 0 && i + 1 < argc)
+		{
+			const char* spec = argv[++i];
+			const char* colon = std::strchr(spec, ':');
+			if(colon != nullptr)
+			{
+				const size_t n = static_cast<size_t>(colon - spec);
+				char from[32] = {};
+				if(n < sizeof from)
+				{
+					std::memcpy(from, spec, n);
+					trace_t_from = std::strtoll(from, nullptr, 10);
+					trace_t_to = std::strtoll(colon + 1, nullptr, 10);
+				}
+			}
+		}
+		else if(std::strcmp(argv[i], "--iter-trace") == 0 && i + 1 < argc)
+		{
+			const char* spec = argv[++i];
+			const char* colon = std::strchr(spec, ':');
+			if(colon != nullptr)
+			{
+				const size_t n = static_cast<size_t>(colon - spec);
+				char from[32] = {};
+				if(n < sizeof from)
+				{
+					std::memcpy(from, spec, n);
+					iter_from = std::atoi(from);
+					iter_count = std::atoi(colon + 1);
+				}
+			}
+		}
 		else if(std::strcmp(argv[i], "--trace-from") == 0 && i + 1 < argc) trace_from = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--help") == 0)
 		{
 			std::puts("usage: run-native [--frames N] [--input-mask K] [--input-from A] [--input-to B]"
-				" [--dump-last] [--dump-state] [--port-trace] [--trace-from F]");
+				" [--dump-last] [--dump-state] [--port-trace] [--trace-from F] [--trace-frames]"
+				" [--no-int] [--iterations N] [--until-tstates T] [--until-pc HEX]"
+				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--ram-pages] [--dump-ram FILE]"
+				" [--watch-addr HEX]");
 			return 0;
 		}
 	}
@@ -73,25 +131,80 @@ int main(int argc, char** argv)
 	wbxcore::Machine machine;
 	machine.Reset();
 	if(port_trace) machine.Board().StartPortTrace();
+	if(iter_from >= 0) machine.Board().StartIterationTrace(iter_from, iter_count);
+	if(trace_t_from >= 0) machine.Board().StartIterationTraceRange(trace_t_from, trace_t_to);
+	if(watch_addr >= 0) machine.Board().WatchRam(watch_addr);
 
 	std::int16_t audio[wbxcore::Machine::kAudioPairsPerFrame * 2];
 	const std::uint64_t seed = 14695981039346656037ull;
 	std::uint64_t bhash = seed;
 	std::uint64_t mhash = seed;
 
+	if(iterations >= 0)
+	{
+		// Instruction-boundary mode: no frame loop and no interrupt, so the two
+		// machines run the same step sequence.
+		for(int i = 0; i < iterations; ++i) machine.Board().Iterate(false);
+		frames = 0;
+		no_int = true;
+	}
+	else if(until_tstates >= 0)
+	{
+		while(machine.Board().FrameCounter() < until_tstates) machine.Board().Iterate(false);
+		frames = 0;
+		no_int = true;
+	}
+	else if(until_pc >= 0)
+	{
+		// Stop at the first instruction boundary where module 0's PC reaches the
+		// address: a protocol sync point, where both machines must agree even
+		// though the prefixes make their iteration counts differ.
+		while(machine.Board().ModuleAt(0).cpu().PC() != until_pc
+			&& machine.Board().FrameCounter() < 200000000)
+		{
+			machine.Board().Iterate(false);
+		}
+		frames = 0;
+		no_int = true;
+	}
+	else
 	for(int frame = 0; frame < frames; ++frame)
 	{
 		if(frame == trace_from) machine.Board().StartPortTrace(true);
 		const bool held = input_from >= 0 && frame >= input_from && (input_to < 0 || frame < input_to);
 		machine.ApplyMask(held ? input_mask : 0);
-		machine.FrameAdvance();
+		if(no_int)
+		{
+			machine.Board().RunTStates(zxpoly::kFrameTStates);
+		}
+		else
+		{
+			machine.FrameAdvance();
+		}
+		if(dump_state && trace_frames)
+		{
+			zxpoly::Board& board = machine.Board();
+			std::printf("frame %d counter=%d 3D00=%02X\n", frame, board.FrameCounter(), board.Port3D00());
+			for(int i = 0; i < zxpoly::kModuleCount; ++i)
+			{
+				const zxpoly::Module& m = board.ModuleAt(i);
+				const zxpoly::Cpu& cpu = m.cpu();
+				std::printf("  m%d pc=%04X af=%04X bc=%04X de=%04X hl=%04X sp=%04X halt=%d"
+					" regs=%02X,%02X,%02X,%02X 7ffd=%02X m1=%04X\n",
+					i, cpu.PC(), cpu.AF(), cpu.BC(), cpu.DE(), cpu.HL(), cpu.SP(),
+					cpu.Halted() ? 1 : 0, m.Reg(0), m.Reg(1), m.Reg(2), m.Reg(3), m.P7ffd(),
+					m.LastM1Address());
+			}
+		}
 		const int pairs = machine.MixAudio(audio, wbxcore::Machine::kAudioPairsPerFrame);
 		bhash = Fnv1a(machine.Video(), sizeof(std::uint32_t) * wbxcore::Machine::kVideoWidth
 			* wbxcore::Machine::kVideoHeight, bhash);
 		mhash = Fnv1a(audio, sizeof(std::int16_t) * 2 * static_cast<std::size_t>(pairs), mhash);
 	}
 
-	const std::uint64_t tstates = machine.TStates();
+	const std::uint64_t tstates = no_int
+		? static_cast<std::uint64_t>(machine.Board().FrameCounter())
+		: machine.TStates();
 	std::uint64_t state = bhash;
 	state = MixHash(state, mhash);
 	state = MixHash(state, tstates);
@@ -120,6 +233,29 @@ int main(int argc, char** argv)
 				cpu.IM(), cpu.IFF1() ? 1u : 0u, cpu.IFF2() ? 1u : 0u, cpu.Halted() ? 1u : 0u, cpu.R());
 			std::printf("module%d p7ffd=%02X regs=%02X,%02X,%02X,%02X heap=%06X\n", i, m.P7ffd(),
 				m.Reg(0), m.Reg(1), m.Reg(2), m.Reg(3), static_cast<unsigned>(m.HeapOffset()));
+		}
+	}
+
+	if(ram_pages)
+	{
+		// Per-64K heap hash: two runs can agree in every register and differ in
+		// memory nothing has read yet, which this pinpoints.
+		for(int p = 0; p < zxpoly::kRamSize / 0x10000; ++p)
+		{
+			std::uint64_t h = 14695981039346656037ull;
+			const std::uint8_t* bytes = machine.Board().Ram() + p * 0x10000;
+			for(int i = 0; i < 0x10000; ++i) h = (h ^ bytes[i]) * 1099511628211ull;
+			std::printf("ramheap %d %016llx\n", p, static_cast<unsigned long long>(h));
+		}
+	}
+
+	if(dump_ram != nullptr)
+	{
+		FILE* f = std::fopen(dump_ram, "wb");
+		if(f != nullptr)
+		{
+			std::fwrite(machine.Board().Ram(), 1, zxpoly::kRamSize, f);
+			std::fclose(f);
 		}
 	}
 

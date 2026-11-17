@@ -4,8 +4,11 @@
  *   - power on leaves the machine reset and the slaves parked;
  *   - an instruction costs what the CPU says, and the frame counter is the
  *     master's time (the slaves do not gate the clock);
- *   - the step order is the low bits of the frame counter, so it rotates;
+ *   - the step order is the reference's table for the frame counter's low
+ *     bits, and the slaves take the wait line as it was before the iteration;
  *   - a parked slave does not move until 3D00 says so;
+ *   - an NMI raised while a slave is parked is still delivered when it is
+ *     released: the CPU latches the edge, as the reference's Z80 does;
  *   - a halt in one module notifies the CPUs its register 1 names;
  *   - the register window returns registers 1-3 as instructions after a local
  *     reset, then clears them;
@@ -14,7 +17,9 @@
  *   - one frame is one interrupt, taken by a CPU that has interrupts enabled;
  *   - 7FFD pages the 0xC000 window;
  *   - register 0 selects the 64K heap a module works in;
- *   - the two status ports carry what the reference puts in them.
+ *   - the two status ports carry what the reference puts in them;
+ *   - port 0xFE reads the keyboard matrix the way the reference's keyboard
+ *     does, and the border bit does not appear in it.
  *
  * They are written against the reference's behaviour, not against whatever the
  * code happens to do: each one would fail on a plausible wrong implementation.
@@ -115,29 +120,44 @@ void TestStepOrder()
 	Nops(board, m0, 0x8000, 0x40);
 
 	// Ten and seven T-states alternate, so the counter's low bits do not stay
-	// put and the order the reference derives from them rotates.
+	// put and all four of the reference's step orders are visited.
 	Load(board, m0, 0x8000, {0x01, 0x34, 0x12});  // 10
 	Load(board, m0, 0x8003, {0x3E, 0x00});        // 7
 	Load(board, m0, 0x8005, {0x01, 0x34, 0x12});
 	Load(board, m0, 0x8008, {0x3E, 0x00});
 	m0.cpu().SetPC(0x8000);
 
+	// Motherboard.step's table, indexed by the frame counter's low two bits.
+	// It is not a rotation: the master is placed early in three of the four
+	// phases and last in the fourth, which is what makes a register write reach
+	// the slaves in the same iteration where the platform expects it.
+	static const int kExpected[4][4] = {
+		{0, 3, 2, 1},
+		{1, 2, 0, 3},
+		{3, 0, 1, 2},
+		{2, 3, 1, 0},
+	};
+
 	board.StartTrace();
-	int expected[4];
+	int phases[4];
 	for(int i = 0; i < 4; ++i)
 	{
-		expected[i] = board.FrameCounter() & 3;
+		phases[i] = board.FrameCounter() & 3;
 		board.Iterate(false);
 	}
 	board.StopTrace();
 
 	CHECK(board.TraceLength() == 4);
+	bool seen[4] = {false, false, false, false};
 	for(int i = 0; i < 4; ++i)
 	{
-		CHECK(board.Trace()[i] == expected[i]);
+		int packed = 0;
+		for(int k = 0; k < 4; ++k) packed |= kExpected[phases[i]][k] << (2 * k);
+		CHECK(board.Trace()[i] == packed);
+		seen[phases[i]] = true;
 	}
-	// And it really moved: two consecutive iterations had different orders.
-	CHECK(board.Trace()[0] != board.Trace()[1] || board.Trace()[1] != board.Trace()[2]);
+	// And the four phases really were all visited: the orders differ.
+	CHECK(seen[0] && seen[1] && seen[2] && seen[3]);
 }
 
 void TestSlavesParked()
@@ -193,7 +213,7 @@ void TestHaltNotify()
 
 	CHECK(m1.cpu().Halted());
 	CHECK(m0.cpu().Halted());
-	CHECK(m0.cpu().PC() == 0x0039);  // 0x38 plus the HALT's own byte
+	CHECK(m0.cpu().PC() == 0x0038);  // the halt cycle re-fetches the HALT itself
 }
 
 void TestRegisterWindow()
@@ -336,6 +356,103 @@ void TestHeapSelect()
 	CHECK(m0.HeapAddress(0xC000) == 0x20000 + 0x00);
 }
 
+void TestWaitLatchedAtIterationStart()
+{
+	Board board;
+	Settle(board);
+	Module& m0 = board.ModuleAt(0);
+	Module& m1 = board.ModuleAt(1);
+	Module& m2 = board.ModuleAt(2);
+	Module& m3 = board.ModuleAt(3);
+	Nops(board, m0, 0x8000, 0x40);
+	Nops(board, m1, 0x8000, 0x40);
+	Nops(board, m2, 0x8000, 0x40);
+	Nops(board, m3, 0x8000, 0x40);
+	m0.cpu().SetPC(0x8000);
+	m1.cpu().SetPC(0x8000);
+	m2.cpu().SetPC(0x8000);
+	m3.cpu().SetPC(0x8000);
+
+	// The master is about to release the slaves with OUT (0x3D00),A. A field of
+	// LD D,0 instructions (7 T-states each) makes the frame counter's low bits
+	// visit every phase without touching A or BC, so the test can wait for the
+	// phase where the master steps first (0,3,2,1).
+	m0.cpu().SetBC(kPort3D00);
+	m0.cpu().SetAF(0x0100);
+	for(int i = 0; i < 0x20; ++i) Load(board, m0, static_cast<u16>(0x8020 + i * 2), {0x16, 0x00});
+	m0.cpu().SetPC(0x8020);
+	int guard = 0;
+	while((board.FrameCounter() & 3) != 0 && ++guard < 64) board.Iterate(false);
+	CHECK((board.FrameCounter() & 3) == 0);
+
+	Load(board, m0, 0x8000, {0xED, 0x79});  // OUT (C),A
+	m0.cpu().SetPC(0x8000);
+	board.Iterate(false);
+	// The write took effect on the board ...
+	CHECK(board.Port3D00() == k3D00WaitRelease);
+	CHECK(!board.SlaveWait());
+	// ... but not on the slaves in that iteration: the reference latches the
+	// wait line in preStep, before any module steps.
+	CHECK(m1.cpu().PC() == 0x8000);
+	CHECK(m2.cpu().PC() == 0x8000);
+	CHECK(m3.cpu().PC() == 0x8000);
+	// The status port still reports the wait the slave last stepped under.
+	CHECK((m1.ReadStatusRegister() & kReg0ReadWait) != 0);
+
+	// The next iteration they run.
+	board.Iterate(false);
+	CHECK(m1.cpu().PC() == 0x8001);
+	CHECK(m2.cpu().PC() == 0x8001);
+	CHECK(m3.cpu().PC() == 0x8001);
+	CHECK((m1.ReadStatusRegister() & kReg0ReadWait) == 0);
+}
+
+void TestNmiOutlivesWait()
+{
+	Board board;
+	Settle(board);
+	Module& m0 = board.ModuleAt(0);
+	Module& m1 = board.ModuleAt(1);
+	Nops(board, m0, 0x8000, 0x40);
+	Nops(board, m1, 0x8000, 0x40);
+	m0.cpu().SetPC(0x8000);
+	m1.cpu().SetPC(0x8000);
+
+	// Register 0 of module 1 with its NMI bit: the heap stays 2.
+	board.WritePort(0, RegisterPort(1, 0), static_cast<u8>((1 << 1) | kReg0LocalNmi), 0);
+
+	// The slave is held in nWAIT for far longer than the NMI line's own hold
+	// time. The reference's Z80 latches the edge, so the NMI is still delivered
+	// when the slave is released.
+	board.RunTStates(300);
+	CHECK(m1.NmiCounter() < 0);
+	CHECK(m1.cpu().PC() == 0x8000);
+
+	board.Set3D00(k3D00WaitRelease, false);
+	board.RunTStates(4);
+	CHECK(m1.cpu().PC() == 0x0066);     // the NMI vector
+	CHECK(m1.cpu().SP() == 0xFFFE);     // one word pushed from SP = 0
+	CHECK(board.ReadRam(m1.HeapAddress(0xFFFE)) == 0x01);
+	CHECK(board.ReadRam(m1.HeapAddress(0xFFFF)) == 0x80);
+}
+
+void TestKeyboardPort()
+{
+	Board board;
+	Settle(board);
+
+	// No key pressed: the five key bits are 1, bits 5 and 7 too, and the tape
+	// input bit is 0 (KeyboardKempstonAndTapeIn.readKeyboardAndTap).
+	CHECK(board.ReadPort(1, 0xFE, 0) == 0xBF);
+	CHECK(board.ReadPort(1, 0xFEFE, 0) == 0xBF);
+
+	// Row 0 with its bit 0 held down, selected by 0xFEFE (high byte bit 0 = 0).
+	board.SetKeyRow(0, 0x1E);
+	CHECK(board.ReadPort(1, 0xFEFE, 0) == 0xBE);
+	// A port whose high byte excludes every row returns the unmodified key bits.
+	CHECK(board.ReadPort(1, 0xFFFE, 0) == 0xBF);
+}
+
 void TestStatusPorts()
 {
 	Board board;
@@ -373,6 +490,9 @@ int main()
 	TestFrameInterrupt();
 	TestPaging();
 	TestHeapSelect();
+	TestWaitLatchedAtIterationStart();
+	TestNmiOutlivesWait();
+	TestKeyboardPort();
 	TestStatusPorts();
 
 	if(g_failures == 0)

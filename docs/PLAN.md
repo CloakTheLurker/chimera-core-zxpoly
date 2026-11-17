@@ -57,8 +57,9 @@ The board is a port of `Motherboard.java` and `ZxPolyModule.java`: the 512K as
 eight 64K heaps, the four banks a module sees (heap page 0 or the ROM, page 5,
 page 2, and the page 7FFD selects), the register ports `(module << 12) | (n << 8)
 | 0xFF`, the 3D00 board port with its mapped-CPU memory window, halt
-notification through register 1, and the four-CPU scheduler whose order rotates
-with the frame counter.
+notification through register 1, and the four-CPU scheduler in the reference's
+own step order (a fixed table for the frame counter's low two bits, not a plain
+rotation; see the milestone 2 entry).
 
 Three departures, each deliberate:
 
@@ -93,29 +94,32 @@ Built and tested:
   cycles), `ModuleMemory` (the bank table, the register window, the write mask),
   `Module` (registers, 7FFD, local reset/INT/NMI, halt detection),
   `Board` (the 512K, the ROM, the scheduler, the port dispatch, the frame).
-- `core/tests/test_board.cpp` - eleven tests, each of which fails on a plausible
-  wrong implementation: power-on state, instruction timing against the frame
-  counter, the rotating step order, parked slaves, halt notification, the
-  register window, the mapped-CPU read/write window with its INT and NMI,
-  one interrupt per frame, 7FFD paging, heap selection, and both status words.
+- `core/tests/test_board.cpp` - fourteen tests, each of which fails on a
+  plausible wrong implementation: power-on state, instruction timing against the
+  frame counter, the step-order table, parked slaves, the wait line latched per
+  iteration, halt notification, the register window, the mapped-CPU read/write
+  window with its INT and NMI (including an NMI that outlives the wait), one
+  interrupt per frame, 7FFD paging, heap selection, both status words, and the
+  keyboard port.
 - `tools/run-cpu-differential.sh` / `.ps1` - the comparison with the reference.
 
 Not yet built: the video, the sound, the input, the `.zxp` loader, savestates,
-the guest build and the package. The board currently maps no port to the ULA,
-the AY or the keyboard: `Board::ReadBusIo` answers 0xFF for a port nothing
-drives, which is what an idle ZX bus reads.
+the guest build and the package. The board maps no port to the ULA or the AY,
+and the keyboard matrix has no key in it yet: `Board::ReadBusIo` answers 0xFF
+for a port nothing drives, which is what an idle ZX bus reads.
 
 ## Open questions for the next milestone
 
-- The built-in ROM (`zxpolytest.prom`, 13,467 bytes, GPL-3.0, inside the
-  reference's jar) is the platform's own and is what the six snapshots were made
-  against. Loading it is the first thing milestone 2 needs.
-- The register window needs a real boot to be checked: the reference's reset
-  leaves the CPUs at address 0 with the window armed, and the ROM's first bytes
-  decide where they go from there.
 - The video modes (4, 5, 6, 7 and 0-3) share one 512x384 buffer; the reference's
   per-T-state border painting and its flash timing have to be read out of
   `VideoController` before the picture can be compared.
+- Whether to adopt the reference's per-prefix stepping. The boot now agrees
+  everywhere except the two stale stack bytes the different step granularity
+  leaves, and those are harmless because the platform's protocol synchronises on
+  the halt handshake. Split prefixes only if a later comparison needs the
+  instruction-level cadence itself, and then revisit the signal sampling: the
+  reference samples INT and NMI at prefix boundaries, which is why this port
+  chose whole instructions in the first place.
 
 ## 2026-11-17 - milestone 0: the package (after milestone 1)
 
@@ -216,18 +220,68 @@ forced to 0 first, because the reference starts both from an unseeded state.
 
 Measured with `tools/run-boot-differential.ps1`:
 
-- **identical** at 0, 1, 2, 5, 20, 100 and 210 frames: every register of all
-  four CPUs, every module port, and the 512K hash;
+- **identical** at 1, 2, 5, 20, 100 and 210 frames: every register of all
+  four CPUs, every module port, and the 512K hash (at 0 frames only the module
+  registers differ: the reference assigns `index * 2` on the first reset step,
+  which a zero-frame run never takes);
 - at 240 to 340 frames the **512K is still identical** and only the frame's cut
   point differs by one instruction, which is the prefix-splitting difference
-  recorded above (the reference fetches a prefix as a step of its own);
-- **from about frame 345 the machines part company**: this port's ROM writes
-  3D00 = 0x01 where the reference writes 0x00, so one releases the slaves and
-  the other does not, and this one ends in the ROM's `JR $` at 0x05DE. The
-  cause is not found yet. The mapped-CPU read was already found and fixed on
-  the way (it must use the target module's address mapping, not a flat heap
-  offset); this one is something else, and it is the first thing the next
-  session should chase.
+  recorded above (the reference fetches a prefix as a step of its own).
+
+### The first slave handshake
+
+From about frame 345 the machines parted company: this port released the slaves
+and ran the ROM's screen code, the reference kept them parked and ended in the
+ROM's `JR $` at 0x05DE. The chase (`--until-tstates`, then `--trace-t` on both
+sides, then the same T-states again) found four differences, all in the
+reference's scheduler and signal levels rather than in the CPU:
+
+1. **The step order is a table, not a rotation.** `Motherboard.step` steps the
+   four CPUs in `(0,3,2,1)`, `(1,2,0,3)`, `(3,0,1,2)`, `(2,3,1,0)` for the frame
+   counter's low two bits. This port rotated `(0,1,2,3)` and its rotations,
+   which agrees only while the CPUs do not interact. At the handshake the master
+   writes the register ports and the slaves step in the same iteration, so the
+   difference showed.
+2. **The slaves' wait line is latched before the iteration.** The reference
+   computes it in `preStep`, before any module steps; this port recomputed it at
+   each module's step, so a slave that stepped after the master saw a release
+   written in that same iteration. The slaves then started one iteration apart.
+   The register-port wait bit reports the latched value, as `waitSignal` does.
+3. **The Z80 latches the NMI on the line's edge.** `Z80.step` sets `nmiTrigger`
+   on the falling edge of nNMI and keeps it until an instruction boundary, so an
+   NMI raised while a slave is parked in WAIT survives the line (which is held
+   for only 16 T-states). This port sampled the level and lost it. That is why
+   the reference's slave entered the NMI vector at 0x0066 on release and this
+   one did not.
+4. **An interrupt is not taken at the end of DI or EI.** `Z80.stepAllowsInterruption`
+   is cleared by DI, EI and an ED opcode the reference does not implement, so the
+   NMI that arrives on the release waits one more instruction. The halt cycle
+   also leaves PC on the HALT opcode (as `doHalt` does), which is what the
+   slaves' status word reports.
+
+With those fixed, and the keyboard port 0xFE answering 0xBF with no key pressed
+(bits 5 and 7 set, tape input 0 — the ROM reads it before the handshake), the
+boot agrees: the state is identical at 24,893,955 and 24,894,001 T-states (the
+release and the NMI), identical again at the first protocol sync point after it
+(the master back at 0x02B7, where the 512K hash matches too), and at frames 355
+through 400 every CPU register, every module port and the whole picture are the
+same. Of the 512K, **two bytes** differ: the low byte of a pushed return address
+left on modules 2 and 3's stack (0xFFFC and 0xFFF8), because one NMI was pushed
+one instruction later here than there. The reference, stepping a prefix fetch as
+its own step, gives its slaves an extra turn every time the master executes a
+prefixed instruction, so the slaves' cadence against the master is not identical.
+That is departure 2 above, and it cannot be removed without splitting prefixes;
+the platform's protocol does not depend on it (the master waits for the slave's
+halt), so the handshake's results, the module state and the screen agree.
+
+The trace tools this needed, kept for the next divergence: `run-native
+--until-tstates/--until-pc/--trace-t/--trace-frames/--ram-pages/--dump-ram/
+--watch-addr`, and the boot oracle's `--until-tstates/--until-pc`,
+`BOOT_TRACE_T`, `BOOT_ITER_TRACE`, `BOOT_RAM_HEAPS`, `BOOT_DUMP_RAM`. The
+oracle's trace reads the reference module's private counters through reflection,
+which is the only place its `waitSignal`, `registerReadingCounter` and NMI hold
+counter are visible; with them the two machines' traces are line-for-line
+comparable.
 
 What the boot also exposed, and fixed: the machine's RAM fill is only equal to
 the reference's when both use the same sequence, and `run-native`'s FNV seed was

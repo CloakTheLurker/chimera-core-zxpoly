@@ -39,10 +39,14 @@ fi
 mkdir -p "$classes"
 "$javac" -cp "$jar" -d "$classes" tools/boot-oracle/BootOracle.java
 
-./build/native/run-native --frames "$frames" --dump-state > build/boot-native.txt
+# Only the state lines: run-native also prints its frame/audio/video hashes,
+# which the reference's dump does not have.
+./build/native/run-native --frames "$frames" --dump-state \
+  | grep -E '^(state|cpu|module)' > build/boot-native.txt
 # shellcheck disable=SC2086
 $runner "$java" -cp "$jar${PATH_SEPARATOR:-:}$classes" \
-  BootOracle --rom core/rom/zxpolytest.prom --frames "$frames" > build/boot-reference.txt
+  BootOracle --rom core/rom/zxpolytest.prom --frames "$frames" \
+  | grep -E '^(state|cpu|module)' > build/boot-reference.txt
 
 if diff -u build/boot-reference.txt build/boot-native.txt; then
   echo "boot differential: $frames frames, the machine is the reference's"
