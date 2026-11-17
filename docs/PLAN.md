@@ -272,7 +272,11 @@ its own step, gives its slaves an extra turn every time the master executes a
 prefixed instruction, so the slaves' cadence against the master is not identical.
 That is departure 2 above, and it cannot be removed without splitting prefixes;
 the platform's protocol does not depend on it (the master waits for the slave's
-halt), so the handshake's results, the module state and the screen agree.
+halt), so the handshake's results, the module state and the screen agree. At
+1000 frames (71,680,004 T-states) the machines are still the same apart from
+those two bytes; the halted slaves' R registers differ, because the number of
+halt cycles between frames depends on the same cadence, and the platform's
+protocol does not read R.
 
 The trace tools this needed, kept for the next divergence: `run-native
 --until-tstates/--until-pc/--trace-t/--trace-frames/--ram-pages/--dump-ram/
