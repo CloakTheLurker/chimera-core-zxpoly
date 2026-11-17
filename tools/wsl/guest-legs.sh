@@ -2,7 +2,7 @@
 # guest-legs.sh - the host driver run-wbx: build it, and run it.
 #
 #   guest-legs.sh --build-only
-#   guest-legs.sh [frames] [run-wbx arguments...]
+#   guest-legs.sh [frames] [run-wbx arguments...]     (try --game FILE)
 #
 # Runs on Linux, and inside WSL from a Windows checkout. The host library is
 # miniBox's own (libminiboxhost.a), built from the same tree as the guest

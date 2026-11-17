@@ -2,11 +2,11 @@
  *
  * Built for the HOST (gcc, links libminiboxhost), so this runs on Linux:
  * natively on CI, inside WSL from a Windows checkout. The flow mirrors the
- * engine: create the sandbox with the layout the package declares, activate,
- * call Init, deactivate, seal the arena, activate again, then one
- * FrameAdvance per frame with the exports pulled exactly as the engine pulls
- * them. The guest is mapped in-process, so the pointers its exports return
- * can be read directly.
+ * engine: create the sandbox with the layout the package declares, mount a
+ * game file if one is given (as the engine mounts it), activate, call Init,
+ * deactivate, seal the arena, activate again, then one FrameAdvance per frame
+ * with the exports pulled exactly as the engine pulls them. The guest is
+ * mapped in-process, so the pointers its exports return can be read directly.
  *
  * Prints the same line as run-native, for the gate to compare:
  *   run-wbx frames=N tstates=T bhash=H mhash=H state=H
@@ -37,6 +37,70 @@ static intptr_t file_read(uintptr_t ud, uint8_t *data, uintptr_t size) {
   return (intptr_t)fread(data, 1, (size_t)size, ((freader *)ud)->f);
 }
 
+/* The mounts a game file gets, named as the engine names them: the file under
+ * its own name, under "/name" (the alias a direct open gets), and under "rom"
+ * (the fixed mount); "rom.name" carries the name the core should open. The
+ * names and the readers live for the whole run, because a mount may read its
+ * file at any time. */
+typedef struct { const uint8_t *data; size_t len, pos; } memreader;
+
+#define MAX_MOUNTS 4
+static char mount_names[MAX_MOUNTS][260];
+static char rom_name_bytes[260];
+static memreader mount_readers[MAX_MOUNTS];
+static int mount_count = 0;
+
+static memreader rom_name_reader;
+
+static intptr_t mem_read(uintptr_t ud, uint8_t *data, uintptr_t size) {
+  memreader *m = (memreader *)ud;
+  size_t n = m->len - m->pos;
+  if(n > size) n = size;
+  memcpy(data, m->data + m->pos, n);
+  m->pos += n;
+  return (intptr_t)n;
+}
+
+static int mount_file(mb_host *h, const char *name, const char *path, bool writable) {
+  if(mount_count >= MAX_MOUNTS) { fprintf(stderr, "run-wbx: too many mounts\n"); return 0; }
+  snprintf(mount_names[mount_count], sizeof mount_names[0], "%s", name);
+  memreader *m = &mount_readers[mount_count];
+  FILE *f = fopen(path, "rb");
+  if(!f) { fprintf(stderr, "run-wbx: cannot open %s\n", path); return 0; }
+  fseek(f, 0, SEEK_END);
+  m->len = (size_t)ftell(f);
+  m->pos = 0;
+  m->data = malloc(m->len ? m->len : 1);
+  fseek(f, 0, SEEK_SET);
+  if(m->len && fread((void *)m->data, 1, m->len, f) != m->len) {
+    fprintf(stderr, "run-wbx: short read on %s\n", path); fclose(f); return 0;
+  }
+  fclose(f);
+  mb_return r;
+  wbx_mount_file(h, mount_names[mount_count], mem_read, (uintptr_t)m, writable, &r);
+  if(r.error_message[0]) { fprintf(stderr, "run-wbx: mount %s: %s\n", name, r.error_message); return 0; }
+  mount_count++;
+  return 1;
+}
+
+static int mount_game(mb_host *h, const char *path) {
+  const char *base = strrchr(path, '/');
+  base = base ? base + 1 : path;
+  char alias[260];
+  snprintf(rom_name_bytes, sizeof rom_name_bytes, "%s", base);
+  snprintf(alias, sizeof alias, "/%s", base);
+  if(!mount_file(h, base, path, false)) return 0;
+  if(strcmp(base, "rom") != 0 && !mount_file(h, "rom", path, false)) return 0;
+  if(strcmp(alias, base) != 0 && strcmp(alias, "rom") != 0 && !mount_file(h, alias, path, false)) return 0;
+  rom_name_reader.data = rom_name_bytes;
+  rom_name_reader.len = strlen(rom_name_bytes);
+  rom_name_reader.pos = 0;
+  mb_return r;
+  wbx_mount_file(h, "rom.name", mem_read, (uintptr_t)&rom_name_reader, false, &r);
+  if(r.error_message[0]) { fprintf(stderr, "run-wbx: mount rom.name: %s\n", r.error_message); return 0; }
+  return 1;
+}
+
 static uintptr_t proc(mb_host *h, const char *name) {
   mb_return r;
   wbx_get_proc_addr(h, name, &r);
@@ -58,6 +122,7 @@ typedef uint64_t (MB_GUEST_ABI *tstates_fn)(void);
 
 int main(int argc, char **argv) {
   const char *wbx = NULL;
+  const char *game = NULL;
   int frames = 300;
   uint64_t input_mask = 0;
   int input_from = -1, input_to = -1;
@@ -66,8 +131,10 @@ int main(int argc, char **argv) {
     else if(!strcmp(argv[i], "--input-mask") && i + 1 < argc) input_mask = strtoull(argv[++i], NULL, 0);
     else if(!strcmp(argv[i], "--input-from") && i + 1 < argc) input_from = atoi(argv[++i]);
     else if(!strcmp(argv[i], "--input-to") && i + 1 < argc) input_to = atoi(argv[++i]);
+    else if(!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
     else if(!strcmp(argv[i], "--help")) {
-      puts("usage: run-wbx [--frames N] [--input-mask K] [--input-from A] [--input-to B] <core.wbx>");
+      puts("usage: run-wbx [--frames N] [--game FILE] [--input-mask K]"
+           " [--input-from A] [--input-to B] <core.wbx>");
       return 0;
     }
     else wbx = argv[i];
@@ -89,8 +156,11 @@ int main(int argc, char **argv) {
   if(r.error_message[0]) { fprintf(stderr, "run-wbx: create: %s\n", r.error_message); return 1; }
   mb_host *h = (mb_host *)r.data;
 
-  /* No firmware and no game: the platform's ROM is built into the core from
-   * milestone 2, and the snapshot loader is milestone 6. */
+  /* A game file is mounted before the core starts, the way the engine mounts
+   * one: under its own name, under "/name", under "rom", with "rom.name"
+   * carrying the name. Without one the core boots its built-in ROM. */
+  if(game && !mount_game(h, game)) return 1;
+
   wbx_activate_host(h, &r);
   if(!((bool_fn)proc(h, "Init"))()) { die_if_dead(h, "in Init"); fprintf(stderr, "run-wbx: Init returned false\n"); return 1; }
   wbx_deactivate_host(h, &r);

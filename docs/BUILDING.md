@@ -59,13 +59,18 @@ line per difference and, at the end, how many cases were compared and how many
 could not be (a program that writes a prefix into its own instruction stream,
 which the two CPUs step differently by design).
 
-`tools/run-boot-differential.sh [frames]` is the machine's version of the same
-idea: the reference's own `Motherboard`, booted headless with the platform's
-ROM, against this core. It needs the reference's jar
+`tools/run-boot-differential.sh [frames [mask [from [to]]]] [snapshot]` is the
+machine's version of the same idea: the reference's own `Motherboard`, booted
+headless with the platform's ROM (or loaded with a `.zxp` given as the fifth
+argument), against this core. It needs the reference's jar
 (`bin/zxpoly-emul-2.4.1.jar`) and a JDK 22 or newer, because the reference's
 classes are class-file version 66; the reference builds a `java.awt.Robot` for
 its mouse device, so a machine with no display runs it under `xvfb-run -a`.
-It diffs the CPU registers, the module ports and a hash of the 512K.
+It diffs the CPU registers, the module ports, the paper, the border and the
+512K. The reference is run on to the port's frame counter, because a frame
+boundary can land on a different instruction in the two machines; a run that
+matches in the 512K and the picture but not in the CPU's position at the cut is
+reported as that, not as an exact match.
 
 ## The package
 
@@ -78,6 +83,12 @@ licences and the language tables.
     sh tools/wsl/guest-legs.sh --build-only  # build/guest/run-wbx (the host driver)
     waterbox/run-gate.sh                     # native against guest, leg by leg
     waterbox/build-package.sh -r <chimera>   # dist/zxpoly-<commit>.chimeraCore
+
+The gate's four legs are a plain boot, an input window, a `.zxp` game file built
+by the gate itself (so the leg runs in a checkout without the games), and a
+check that the picture follows the frame. `guest-legs.sh <frames> --game
+ROMs/flyshark.zxp` runs a real edition through the host driver's mounts, the
+same way the engine mounts one.
 
 `tools/wsl/build-all.sh` runs all of that in order, and builds the miniBox
 guest toolchain first if it is not there (the first run fetches GCC, about

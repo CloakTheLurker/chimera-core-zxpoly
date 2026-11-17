@@ -488,11 +488,13 @@ whatever the RAM fill left there - the same fixed sequence on both machines.
   guest's `Init` reads `rom.name` (the real name the engine mounts) and opens
   that, then the `/name` alias and `rom`, exactly as the unrealspeccyp core does;
   without a mountable file it boots the ROM as before. The native harness takes
-  `--snapshot FILE`. The local host driver (`build/guest/run-wbx`) serves the
-  guest only the bytes of `core.wbx` and offers no file syscalls, so loading a
-  snapshot through the guest is not exercised here: the loader is tested
-  natively, against the reference, and by the board test, and the guest path is
-  the same three opens the unrealspeccyp core uses with the engine's mounts.
+  `--snapshot FILE`. The local host driver (`build/guest/run-wbx`) mounts a
+  game file the way the engine does (`--game FILE`: the file under its own
+  name, under `/name`, under `rom`, and `rom.name` naming it), so the guest's
+  own path is exercised here: the gate's `m0-snapshot` leg builds a small .zxp
+  and requires the two flavors to agree, and so do the six editions (at 300
+  frames the guest prints the same picture hash, sound hash, T-states and
+  combined state hash as the native harness).
 - The boot oracle takes `--snapshot FILE` and loads it the way the emulator's UI
   does (`forceResetAllCpu`, `resetIoDevices`, `FormatZXP.loadFromArray`), after
   the same RAM fill, with the frame counter and the AY counter phase normalised
