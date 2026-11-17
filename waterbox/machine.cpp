@@ -32,6 +32,23 @@ void Machine::Reset()
 	Paint();
 }
 
+bool Machine::LoadRomFile(const char* path)
+{
+	// The platform's own games were made against a Spectrum ROM: they call its
+	// LDIR;RET at 0x33C3 and run its interrupt handler at 0x0038. A project can
+	// supply that ROM as firmware; without one the built-in test ROM boots, as
+	// it always has. Our board keeps one 16K page in both ROM halves.
+	if(path == nullptr) return false;
+	FILE* file = std::fopen(path, "rb");
+	if(file == nullptr) return false;
+	std::uint8_t rom[0x4000];
+	const size_t read = std::fread(rom, 1, sizeof rom, file);
+	std::fclose(file);
+	if(read != sizeof rom) return false;
+	board_.LoadRom(rom, static_cast<int>(read));
+	return true;
+}
+
 bool Machine::OpenGameFile(const char* path)
 {
 	if(path == nullptr) return false;

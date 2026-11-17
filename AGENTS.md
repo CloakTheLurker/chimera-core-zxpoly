@@ -30,9 +30,9 @@ and not published.
 - `tools/` - the differentials and their data: `cpu-oracle/` with the CPU
   comparison, `boot-oracle/` with the booted machine's, the runners for both,
   the CPU suite runner, the SingleStep data linker, the ROM generator, the
-  reference fetcher, and `tools/wsl/` (the WSL legs: `env.sh` derives every
-  path, `build-all.sh` builds the miniBox toolchain if needed and then
-  everything else).
+  reference fetcher, `trd-to-zxp/` (turns an edition's TR-DOS disk into a `.zxp`),
+  and `tools/wsl/` (the WSL legs: `env.sh` derives every path, `build-all.sh`
+  builds the miniBox toolchain if needed and then everything else).
 - `docs/` - `PLAN.md` (design log) and `BUILDING.md` (requirements and steps).
 - `extern/zxpoly.pin` - the reference's tag and commit. The tree itself is
   fetched by `tools/fetch-zxpoly.sh` and ignored by git: upstream carries
@@ -70,7 +70,8 @@ miniBox toolchain in `$HOME/mb` where musl's configure needs it.
 - **No game, no `.trd` and no `.sze` is committed.** The platform's own ROM
   (`core/rom/zxpolytest.prom`, GPL-3.0, from the reference's jar) is part of the
   platform and is committed with the array generated from it; the provided games
-  stay outside the repository.
+  stay outside the repository. The ROM a game calls is the project's to supply:
+  the package declares it as the `zx48.rom` firmware and ships none.
 - **Plain language**, as in the rest of this workspace: write "test" rather than
   "leg", "passes" rather than "is green", and say what was skipped and why.
 - **Commits.** Subject `type(scope): what changed`; body what changed, why, and

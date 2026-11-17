@@ -40,6 +40,10 @@ static bool LoadMountedGame(const char* name)
 
 ECL_EXPORT bool Init(void) {
   g_machine = new wbxcore::Machine();
+  // A Spectrum ROM the project supplied as firmware, over the built-in test
+  // ROM: the platform's games call the ROM's own routines (ATW2 uses its
+  // LDIR;RET at 0x33C3 and its interrupt handler at 0x0038).
+  g_machine->LoadRomFile("zx48.rom");
   bool loaded = false;
   char romname[512] = {0};
   FILE* romFile = std::fopen("rom.name", "rb");

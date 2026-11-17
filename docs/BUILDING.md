@@ -136,8 +136,33 @@ indices instead.
 
 # What is not there yet
 
-- A `.zxp` in the project's slot is loaded and run; nothing else is. Tape and
-  disk images are not accepted (the scope puts them after the snapshots).
+- A `.zxp` in the project's slot is loaded and run; tape and disk images are
+  not read by the core. The platform's disk editions can be turned into a `.zxp`
+  beforehand with `tools/trd-to-zxp/run-trd-to-zxp.sh` (see below).
+- The machine's ROM is the platform's built-in test ROM unless the project
+  supplies one as firmware: `zx48.rom`, a 16K Spectrum ROM image. The platform's
+  games call the ROM's own routines (ATW2 uses its `LDIR;RET` at 0x33C3 and its
+  interrupt handler at 0x0038), so a project playing one needs it.
 - Savestates resume the machine exactly (the waterbox arena carries it; the
   gate's `m0-state` legs prove it), but the engine's own savestate container is
   the frontend's business and is not exercised by this repository's tests.
+
+## Turning a disk edition into a `.zxp`
+
+Some of the platform's editions ship as TR-DOS disks. The core reads snapshots,
+so make one first:
+
+    tools/trd-to-zxp/run-trd-to-zxp.sh ROMs/atw2.trd ROMs/atw2.zxp
+
+It reads the disk's loader and its four per-CPU files and writes the machine
+they leave behind with the reference's own snapshot writer, so the result is a
+`.zxp` like the others. It needs the reference jar and a JDK 22 or newer, and no
+TR-DOS ROM and no typing (docs/PLAN.md tells the story). Then a project with
+that `.zxp` in its slot and a 16K Spectrum ROM as the `zx48.rom` firmware plays
+it.
+
+On the command line, the 1.0.0 Windows bundle runs one without the GUI:
+
+    Chimera.exe --headless --config <folder>\config.ini --core <package> \
+      --firmware zx48.rom=<rom> --dump-type imagesequence \
+      --dump-name <folder>\shot.png --dump-length 400 --dump-close <game>.zxp

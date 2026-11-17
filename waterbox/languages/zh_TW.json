@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "ZX-Poly 快照",
-    "slot.program.help": "要啟動的 ZX-Poly 快照。此版本只執行機器：尚無畫面和聲音，也不會載入快照。"
+    "slot.program.help": "要啟動的 ZX-Poly 快照：核心載入它並執行平台遊戲，帶畫面、聲音和輸入。",
+    "firmware.rom.display": "ZX Spectrum ROM",
+    "firmware.rom.description": "機器自身的 16K ROM。ZX-Poly 是帶附加 CPU 的 Spectrum 128，因此它的遊戲會呼叫 ROM 的常式：ATW2 用到其中的 LDIR;RET 和中斷處理。它屬於 Amstrad，由專案提供。"
   }
 }

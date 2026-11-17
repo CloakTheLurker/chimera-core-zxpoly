@@ -1,6 +1,8 @@
 {
   "texts": {
-    "slot.program.title": "ZX-Poly-snapshot",
-    "slot.program.help": "ZX-Poly-snapshotet som skal startes. Denne versjonen kjører bare maskinen: ennå uten bilde og lyd, og den laster ikke snapshotet."
+    "slot.program.title": "ZX-Poly-øyeblikksbilde",
+    "slot.program.help": "ZX-Poly-øyeblikksbildet som skal startes: kjernen laster det og kjører plattformens spill med bilde, lyd og inndata.",
+    "firmware.rom.display": "ZX Spectrum-ROM",
+    "firmware.rom.description": "Maskinens eget 16K-ROM. ZX-Poly er en Spectrum 128 med ekstra CPU-er, så spillene kaller ROM-ens rutiner: ATW2 bruker dens LDIR;RET og avbruddsrutine. Den tilhører Amstrad, og prosjektet leverer den."
   }
 }

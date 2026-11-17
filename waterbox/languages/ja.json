@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "ZX-Poly スナップショット",
-    "slot.program.help": "起動する ZX-Poly スナップショット。このビルドはマシンを動かすだけで、画像も音声もまだなく、スナップショットは読み込みません。"
+    "slot.program.help": "起動する ZX-Poly スナップショット。コアが読み込み、映像・音・入力を伴ってプラットフォームのゲームを実行します。",
+    "firmware.rom.display": "ZX Spectrum ROM",
+    "firmware.rom.description": "マシン自身の16K ROMです。ZX-Poly は CPU を追加した Spectrum 128 なので、ゲームは ROM のルーチンを呼びます。ATW2 は LDIR;RET と割り込みハンドラを使います。Amstrad のもので、プロジェクトが用意します。"
   }
 }

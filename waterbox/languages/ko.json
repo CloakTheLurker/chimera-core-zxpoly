@@ -1,6 +1,8 @@
 {
   "texts": {
-    "slot.program.title": "ZX-Poly 스냅숏",
-    "slot.program.help": "부팅할 ZX-Poly 스냅숏. 이 빌드는 기계만 실행합니다. 화면과 소리는 아직 없고 스냅숏은 읽지 않습니다."
+    "slot.program.title": "ZX-Poly 스냅샷",
+    "slot.program.help": "부팅할 ZX-Poly 스냅샷입니다. 코어가 이를 불러와 화면, 소리, 입력과 함께 플랫폼의 게임을 실행합니다.",
+    "firmware.rom.display": "ZX Spectrum ROM",
+    "firmware.rom.description": "기기 자체의 16K ROM입니다. ZX-Poly는 CPU가 추가된 Spectrum 128이므로 게임이 ROM의 루틴을 호출합니다. ATW2는 LDIR;RET와 인터럽트 핸들러를 사용합니다. Amstrad의 것이며 프로젝트에서 제공합니다."
   }
 }

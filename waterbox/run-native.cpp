@@ -59,6 +59,7 @@ int main(int argc, char** argv)
 	const char* dump_audio = nullptr;
 	const char* sound_script = nullptr;
 	const char* snapshot = nullptr;
+	const char* rom = nullptr;
 	int render_mode = -1;
 	int watch_addr = -1;
 	int iterations = -1;
@@ -89,6 +90,7 @@ int main(int argc, char** argv)
 		else if(std::strcmp(argv[i], "--dump-audio") == 0 && i + 1 < argc) dump_audio = argv[++i];
 		else if(std::strcmp(argv[i], "--sound-script") == 0 && i + 1 < argc) sound_script = argv[++i];
 		else if(std::strcmp(argv[i], "--snapshot") == 0 && i + 1 < argc) snapshot = argv[++i];
+		else if(std::strcmp(argv[i], "--rom") == 0 && i + 1 < argc) rom = argv[++i];
 		else if(std::strcmp(argv[i], "--render-mode") == 0 && i + 1 < argc)
 			render_mode = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--watch-addr") == 0 && i + 1 < argc)
@@ -138,12 +140,17 @@ int main(int argc, char** argv)
 				" [--no-int] [--iterations N] [--until-tstates T] [--until-pc HEX]"
 				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--ram-pages] [--dump-ram FILE]"
 				" [--dump-paper FILE] [--dump-border FILE] [--dump-audio FILE]"
-				" [--sound-script FILE] [--snapshot FILE] [--render-mode N] [--watch-addr HEX]");
+				" [--sound-script FILE] [--snapshot FILE] [--rom FILE] [--render-mode N] [--watch-addr HEX]");
 			return 0;
 		}
 	}
 
 	wbxcore::Machine machine;
+	if(rom != nullptr && !machine.LoadRomFile(rom))
+	{
+		std::fprintf(stderr, "run-native: cannot load ROM %s (a 16K image is needed)\n", rom);
+		return 2;
+	}
 	if(snapshot != nullptr)
 	{
 		if(!machine.OpenGameFile(snapshot))

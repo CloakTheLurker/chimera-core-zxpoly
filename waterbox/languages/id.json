@@ -1,6 +1,8 @@
 {
   "texts": {
-    "slot.program.title": "Snapshot ZX-Poly",
-    "slot.program.help": "Snapshot ZX-Poly yang akan dijalankan. Build ini hanya menjalankan mesinnya: belum ada gambar dan suara, dan snapshot belum dimuat."
+    "slot.program.title": "Cuplikan ZX-Poly",
+    "slot.program.help": "Cuplikan ZX-Poly yang akan dijalankan: inti memuatnya dan menjalankan game platform, dengan gambar, suara, dan masukan.",
+    "firmware.rom.display": "ROM ZX Spectrum",
+    "firmware.rom.description": "ROM 16K milik mesin. ZX-Poly adalah Spectrum 128 dengan CPU tambahan, jadi game-nya memanggil rutinitas ROM: ATW2 memakai LDIR;RET dan penanganan interupsinya. Milik Amstrad, proyek yang menyediakannya."
   }
 }

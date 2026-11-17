@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "ZX-Poly anlık görüntüsü",
-    "slot.program.help": "Başlatılacak ZX-Poly anlık görüntüsü. Bu sürüm yalnızca makineyi çalıştırır: henüz görüntü ve ses yok ve anlık görüntüyü yüklemez."
+    "slot.program.help": "Açılacak ZX-Poly anlık görüntüsü: çekirdek onu yükler ve platformun oyunlarını görüntü, ses ve girişle çalıştırır.",
+    "firmware.rom.display": "ZX Spectrum ROM",
+    "firmware.rom.description": "Makinenin kendi 16K ROM'u. ZX-Poly, ek CPU'lara sahip bir Spectrum 128'dir; bu yüzden oyunları ROM'un yordamlarını çağırır: ATW2, LDIR;RET ve kesme işleyicisini kullanır. Amstrad'a aittir, proje sağlar."
   }
 }

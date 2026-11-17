@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "Ảnh chụp ZX-Poly",
-    "slot.program.help": "Ảnh chụp ZX-Poly cần khởi động. Bản dựng này chỉ chạy máy: chưa có hình ảnh và âm thanh, và không tải ảnh chụp."
+    "slot.program.help": "Ảnh chụp ZX-Poly cần khởi động: lõi nạp nó và chạy các trò chơi của nền tảng, với hình ảnh, âm thanh và đầu vào.",
+    "firmware.rom.display": "ROM ZX Spectrum",
+    "firmware.rom.description": "ROM 16K riêng của máy. ZX-Poly là Spectrum 128 với CPU bổ sung, nên các trò chơi gọi các thủ tục của ROM: ATW2 dùng LDIR;RET và trình xử lý ngắt. Của Amstrad, dự án cung cấp."
   }
 }

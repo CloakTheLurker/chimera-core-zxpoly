@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "Instantâneo ZX-Poly",
-    "slot.program.help": "O instantâneo ZX-Poly a iniciar. Esta compilação apenas executa a máquina: ainda sem imagem e sem som, e não carrega o instantâneo."
+    "slot.program.help": "O instantâneo ZX-Poly a iniciar: o núcleo carrega-o e executa os jogos da plataforma, com imagem, som e entrada.",
+    "firmware.rom.display": "ROM do ZX Spectrum",
+    "firmware.rom.description": "A ROM de 16K da própria máquina. O ZX-Poly é um Spectrum 128 com CPU adicionais, por isso os seus jogos chamam as rotinas da ROM: o ATW2 usa o LDIR;RET e o tratamento de interrupções. É da Amstrad, o projeto fornece-a."
   }
 }

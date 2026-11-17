@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "Zrzut ZX-Poly",
-    "slot.program.help": "Zrzut ZX-Poly do uruchomienia. Ta wersja uruchamia tylko maszynę: jeszcze bez obrazu i dźwięku, a zrzutu nie wczytuje."
+    "slot.program.help": "Zrzut ZX-Poly do uruchomienia: rdzeń wczytuje go i uruchamia gry platformy, z obrazem, dźwiękiem i wejściem.",
+    "firmware.rom.display": "ROM ZX Spectrum",
+    "firmware.rom.description": "Własny 16K ROM maszyny. ZX-Poly to Spectrum 128 z dodatkowymi CPU, więc jego gry wywołują procedury ROM: ATW2 używa jego LDIR;RET i obsługi przerwań. Należy do Amstradu, dostarcza go projekt."
   }
 }

@@ -21,8 +21,13 @@ The ROM's own "press any key" wait is answered by both machines identically, and
 the video test it leads to is byte-identical; the boot, the picture, the sound
 and the six shipped editions match the reference (with the frame-cut
 differences `docs/PLAN.md` records: the refresh register, a few stack bytes, and
-one edition whose game state drifts). Tape and disk images are outside the
-agreed scope.
+one edition whose game state drifts).
+
+The editions the platform ships as TR-DOS disks are converted to `.zxp` with
+`tools/trd-to-zxp` (ATW2 runs and plays); the platform's games call the
+machine's ROM, so a project playing one supplies a 16K Spectrum ROM as the
+`zx48.rom` firmware. Without one the core boots its built-in test ROM. Tape and
+disk images themselves are outside the agreed scope.
 
 ZX-Poly is a platform of four ZX Spectrum 128s running in parallel on a shared
 512K, each with its own screen, combined into one 16-colour picture. Its games

@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "ZX-Poly-ögonblicksbild",
-    "slot.program.help": "ZX-Poly-ögonblicksbilden som ska startas. Den här versionen kör bara maskinen: ännu ingen bild och inget ljud, och den läser inte in ögonblicksbilden."
+    "slot.program.help": "ZX-Poly-ögonblicksbilden som ska startas: kärnan läser in den och kör plattformens spel med bild, ljud och inmatning.",
+    "firmware.rom.display": "ZX Spectrum-ROM",
+    "firmware.rom.description": "Maskinens egen 16K-ROM. ZX-Poly är en Spectrum 128 med extra CPU:er, så spelen anropar ROM:ens rutiner: ATW2 använder dess LDIR;RET och avbrottsrutin. Den tillhör Amstrad och projektet tillhandahåller den."
   }
 }

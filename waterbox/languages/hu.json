@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "ZX-Poly pillanatkép",
-    "slot.program.help": "A indítandó ZX-Poly pillanatkép. Ez a build csak a gépet futtatja: még nincs kép és hang, és a pillanatképet nem tölti be."
+    "slot.program.help": "Az indítandó ZX-Poly pillanatkép: a mag betölti, és futtatja a platform játékait képpel, hanggal és bemenettel.",
+    "firmware.rom.display": "ZX Spectrum ROM",
+    "firmware.rom.description": "A gép saját 16K ROM-ja. A ZX-Poly egy Spectrum 128 extra CPU-kkal, ezért a játékai a ROM rutinjait hívják: az ATW2 a LDIR;RET utasítását és a megszakításkezelőt használja. Amstradé, a projekt biztosítja."
   }
 }

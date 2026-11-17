@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "Snímek ZX-Poly",
-    "slot.program.help": "Snímek ZX-Poly ke spuštění. Toto sestavení spouští jen stroj: zatím bez obrazu a zvuku a snímek nenačítá."
+    "slot.program.help": "Snímek ZX-Poly ke spuštění: jádro jej načte a spustí hry platformy, s obrazem, zvukem a vstupem.",
+    "firmware.rom.display": "ROM ZX Spectra",
+    "firmware.rom.description": "Vlastní 16K ROM stroje. ZX-Poly je Spectrum 128 s dalšími CPU, takže jeho hry volají rutiny ROM: ATW2 používá její LDIR;RET a obsluhu přerušení. Je Amstrad, dodává ho projekt."
   }
 }

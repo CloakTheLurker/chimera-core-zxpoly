@@ -1,6 +1,8 @@
 {
   "texts": {
-    "slot.program.title": "ZX-Poly-snapshot",
-    "slot.program.help": "De ZX-Poly-snapshot die moet worden gestart. Deze build voert alleen de machine uit: nog geen beeld en geen geluid, en de snapshot wordt niet geladen."
+    "slot.program.title": "ZX-Poly-momentopname",
+    "slot.program.help": "De te starten ZX-Poly-momentopname: de kern laadt hem en voert de spellen van het platform uit, met beeld, geluid en invoer.",
+    "firmware.rom.display": "ZX Spectrum-ROM",
+    "firmware.rom.description": "De eigen 16K-ROM van de machine. ZX-Poly is een Spectrum 128 met extra CPU's, dus de spellen roepen de routines van de ROM aan: ATW2 gebruikt zijn LDIR;RET en zijn interruptafhandeling. Hij is van Amstrad, het project levert hem."
   }
 }

@@ -1,6 +1,8 @@
 {
   "texts": {
-    "slot.program.title": "ZX-Poly-tallenne",
-    "slot.program.help": "Käynnistettävä ZX-Poly-tallenne. Tämä versio ajaa vain konetta: ei vielä kuvaa eikä ääntä, eikä lataa tallennetta."
+    "slot.program.title": "ZX-Poly-tallennus",
+    "slot.program.help": "Käynnistettävä ZX-Poly-tallennus: ydin lataa sen ja ajaa alustan pelejä kuvalla, äänellä ja syötteellä.",
+    "firmware.rom.display": "ZX Spectrum -ROM",
+    "firmware.rom.description": "Koneen oma 16K ROM. ZX-Poly on Spectrum 128 lisäprosessoreilla, joten sen pelit kutsuvat ROMin rutiineja: ATW2 käyttää sen LDIR;RET-käskyä ja keskeytyskäsittelijää. Se on Amstradin, ja projekti toimittaa sen."
   }
 }

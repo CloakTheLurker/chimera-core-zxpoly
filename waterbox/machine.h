@@ -47,6 +47,11 @@ public:
 	 * snapshot is applied by Reset, so a frontend reset starts the game again. */
 	bool OpenGameFile(const char* path);
 
+	/** Loads a 16K Spectrum ROM image over the built-in test ROM: the platform's
+	 * games call the ROM's own routines, and a project supplies it as firmware.
+	 * Returns false when the file is not there or not 16K, leaving the ROM. */
+	bool LoadRomFile(const char* path);
+
 	std::uint64_t TStates() const;
 
 	std::uint8_t* Ram() { return board_.Ram(); }

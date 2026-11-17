@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "ZX-Poly snapshot",
-    "slot.program.help": "The ZX-Poly snapshot to boot. This build runs the machine only: no picture and no sound yet, and the snapshot is not loaded."
+    "slot.program.help": "The ZX-Poly snapshot to boot: the core loads it and runs the platform's games, with the picture, the sound and the input.",
+    "firmware.rom.display": "ZX Spectrum ROM",
+    "firmware.rom.description": "The machine's own 16K ROM. ZX-Poly is a Spectrum 128 with extra CPUs, so its games call the ROM's routines: ATW2 uses its LDIR;RET and its interrupt handler. It is Amstrad's, so the project supplies it."
   }
 }

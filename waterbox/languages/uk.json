@@ -1,6 +1,8 @@
 {
   "texts": {
     "slot.program.title": "Знімок ZX-Poly",
-    "slot.program.help": "Знімок ZX-Poly для запуску. Ця збірка запускає лише машину: зображення й звуку ще немає, знімок не завантажується."
+    "slot.program.help": "Знімок ZX-Poly для запуску: ядро завантажує його і виконує ігри платформи з зображенням, звуком і вводом.",
+    "firmware.rom.display": "ROM ZX Spectrum",
+    "firmware.rom.description": "Власний 16K ROM машини. ZX-Poly — це Spectrum 128 з додатковими CPU, тому його ігри викликають процедури ROM: ATW2 використовує LDIR;RET і обробник переривань. Він належить Amstrad, його надає проєкт."
   }
 }

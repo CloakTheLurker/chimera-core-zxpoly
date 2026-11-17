@@ -571,3 +571,64 @@ The state file the driver writes is 3.0 MB for this machine, and the engine's
 container then compresses it; that size is the host's business, not the core's.
 
 What is left is out of the agreed scope: the tape and the disk images.
+
+## 2026-11-17 - the disk editions: a .trd becomes a .zxp
+
+Two of the platform's editions (ATW2, ZXWord) are distributed as TR-DOS disks,
+not snapshots. Such a disk carries a small ZX-Poly loader (`ploader.C`) and four
+per-CPU files (`a1 0C` .. `a1 3C`, one per module, each the module's memory from
+0x5FB4 up). The loader loads each file with TR-DOS into 0x5FB4, copies it into
+that module's heap, copies its own region (0x4000-0x5FB3) into every module,
+saves its registers in its own code area, writes a `JP RUNCODE` reset command
+for the four CPUs, and sets 3D00 = 0x93 (ZX-Poly 16 colours, all CPUs reset).
+The whole game is on the disk: nothing is fetched later.
+
+`tools/trd-to-zxp` (`TrdToZxp.java`, with a `.sh` and a `.ps1` runner) builds
+that machine state directly, because running the loader itself would need a
+TR-DOS ROM and a person typing `RUN`:
+
+- it reads the disk's catalogue (128 entries of 16 bytes; the last two are the
+  sector index and then the track index - the other way round from what one
+  expects, which is why a first parser puts `boot.B` at the wrong sector),
+- places the four plane files at 0x5FB4 in their module's heap and the loader at
+  its load address, copies the common area, and fills the loader's register
+  block (zeroed registers; the stack at 0x5FB0, just below the game, as
+  `CLEAR 24499` in the disk's `boot.B` leaves it),
+- sets the module ports (7FFD 0x30, and `0x10` extra in reg0 for the slaves' IO
+  writes), PC = RUNCODE, and 3D00 = 0x91 (the same, without the reset bit),
+- saves with the reference's own `FormatZXP`, so the file is the reference's
+  format and the machine is the one the loader leaves.
+
+Two facts about the platform came out of this that the six snapshot editions
+never exposed:
+
+- **The games call the machine's ROM.** ATW2's relocator does `JP 0x33C3`, which
+  in the 48K ROM is `LDIR;RET`, and its IM 1 interrupt handler at 0x0038 is the
+  ROM's. With the core's built-in test ROM the game halts in the relocator; with
+  a real 48K ROM it runs. The package therefore declares the ROM as firmware
+  (`zx48.rom`, 16K, required when the program slot holds a file), and the guest
+  loads it over the built-in test ROM when a project supplies one. A project
+  with no game still boots the test ROM and needs nothing (the reference asks
+  for a 128 ROM for the same reason: "ZX-Spectrum 128 ROM is required to load
+  snapshots").
+- The four plane files are *not* copies of one program: ATW2's differ in 1,260
+  bytes, the per-module colouring of a ZX-Poly game.
+
+Measured:
+
+- the .zxp's paper at frame 400 (title screen, "AFTER THE WAR") is byte for
+  byte the reference's: 0 of 786,432 bytes differ, with the same 48K ROM;
+- it is playable: pressing 1 at frame 450 starts the level, and at frame 700 the
+  picture is the game's own 16-colour screen (the paper dump is what
+  `tools/trd-to-zxp` and the core produce identically);
+- the CSX 1.0.0 Windows bundle runs it headless (`--core <package> --firmware
+  zx48.rom=<path> --dump-type imagesequence`): the title screen at 640x512, then
+  the level;
+- Chimera's `test-packages` passes 24/24 with the firmware declaration, and the
+  disk edition's texts are in all 26 languages the package carries.
+
+The one place this is not the loader's own work: the loader's saved registers
+are zeroed rather than the TR-DOS session's, and the ~7 KB above the planes is
+whatever the reset left. The game initialises what it uses, which the playable
+screen shows; a state saved by the emulator after the loader ran would carry the
+TR-DOS session's registers instead.
