@@ -464,3 +464,66 @@ Measured:
 What this leaves for the snapshot milestone: the `.zxp` loader (its format is
 `FormatZXP` in the reference), the tape (the input's tape bit and the sound's
 tape level are already reserved), and the savestate exercises.
+
+## 2026-11-17 - milestone 6: the .zxp snapshots, and the six editions
+
+The platform's own snapshots load and run. `core/zxp.{h,cpp}` parses the format
+the reference's `ZxEmlSnapshotFormat` defines (a JBBP script: magic `0xC0BA0100`,
+flags, 3D00 and port FE, per-CPU 7FFD and registers 0-3, the four CPUs' register
+pairs including the shadow sets, IM, IFF1/IFF2, PC and SP, then per CPU a count
+of heap pages and each page's index with 16K of data). The six editions ship
+files with three pages a CPU (heap pages 5, 2 and 0), so the rest of the 512K is
+whatever the RAM fill left there - the same fixed sequence on both machines.
+
+- `Board::LoadSnapshot` applies the reference's own load order: a power-on state
+  (the RAM fill, the devices and the modules reset), then the module ports, the
+  four CPUs' registers and the pages into each module's heap, then 3D00 (video
+  mode, mapped CPU, wait) and the border colour. No reset line is armed
+  afterwards, because the reference loads a snapshot into a running machine
+  (`forceResetAllCpu` + `resetIoDevices` + `FormatZXP`, not a board reset). The
+  transient module state (reset counter, register window, INT/NMI hold counters,
+  wait and stop-address) is cleared the way a running machine has it.
+- `Machine::OpenGameFile` reads a file into a fixed buffer and loads it; `Reset`
+  re-applies a loaded snapshot, so a frontend reset starts the game again. The
+  guest's `Init` reads `rom.name` (the real name the engine mounts) and opens
+  that, then the `/name` alias and `rom`, exactly as the unrealspeccyp core does;
+  without a mountable file it boots the ROM as before. The native harness takes
+  `--snapshot FILE`. The local host driver (`build/guest/run-wbx`) serves the
+  guest only the bytes of `core.wbx` and offers no file syscalls, so loading a
+  snapshot through the guest is not exercised here: the loader is tested
+  natively, against the reference, and by the board test, and the guest path is
+  the same three opens the unrealspeccyp core uses with the engine's mounts.
+- The boot oracle takes `--snapshot FILE` and loads it the way the emulator's UI
+  does (`forceResetAllCpu`, `resetIoDevices`, `FormatZXP.loadFromArray`), after
+  the same RAM fill, with the frame counter and the AY counter phase normalised
+  as in the boot case. The boot differential script takes `-Snapshot` and
+  compares state, paper, border and the 512K; it also aligns the reference to the
+  port's frame counter, because a frame boundary can land on a different
+  instruction in the two machines.
+
+Measured with `tools/run-boot-differential.ps1 -Snapshot ROMs/<name>.zxp` at 120
+and 300 frames, on all six editions:
+
+- **flyshark** and **OFCZXPOLY**: identical in every register, the module ports,
+  the paper, the border and the whole 512K;
+- **Alien8** and **ComandoQuatro**: identical except the refresh register and
+  3 (Alien8) or 0 (ComandoQuatro) stack bytes - the frame-cut artifacts the boot
+  has too;
+- **buratino_adventures**: the 512K and the picture are identical; the CPU state
+  is one instruction apart at the frame cut;
+- **SummerSanta2022** is the one edition whose *state* drifts: the reference's
+  frame cut lands in the middle of a prefixed instruction, so its frame
+  interrupt fires one instruction earlier in the ROM's status-wait loop
+  (0x02B3 against 0x02B5) and the game's ISR entry differs. The picture still
+  matches at 120 and 300 frames, but the game's internals do not. This is the
+  per-prefix stepping departure showing its cost; closing it means stepping the
+  CPU a prefix at a time, which `docs/PLAN.md` has deferred.
+
+`core/tests/test_board.cpp` has a new test that builds a minimal .zxp in memory
+and checks the ports, the CPU registers (including the shadow sets, I and R), IM,
+the IFF flags, the video mode and the border, and that a truncated file is
+refused: 23 tests in all.
+
+What this leaves for the last milestone: savestates (the waterbox arena carries
+the machine; they need exercising, not code), and the tape and disk images the
+scope put after the snapshots.

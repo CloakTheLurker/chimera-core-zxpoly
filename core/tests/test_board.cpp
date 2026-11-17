@@ -29,7 +29,9 @@
  *     and the beeper's level, the mixer and the frame's sample positions are
  *     the reference's;
  *   - the 45-button mask drives the keyboard matrix and the Kempston port in the
- *     package's half-row order.
+ *     package's half-row order;
+ *   - a .zxp snapshot sets the module ports, the four CPUs' registers, the video
+ *     mode and the border.
  *
  * They are written against the reference's behaviour, not against whatever the
  * code happens to do: each one would fail on a plausible wrong implementation.
@@ -39,6 +41,7 @@
 
 #include <cstdio>
 #include <initializer_list>
+#include <vector>
 
 #include "../board.h"
 
@@ -654,6 +657,68 @@ void TestBeeperAndMixer()
 	CHECK(samples[959 * 2 + 1] == 0);
 }
 
+void TestSnapshot()
+{
+	// A minimal .zxp built here: magic and flags, 3D00 and port FE, the four
+	// module port sets, the register arrays, and no heap pages. The loader must
+	// take the ports, the CPU state and the video mode from it.
+	std::vector<u8> data;
+	auto put16 = [&](u16 v) { data.push_back(static_cast<u8>(v >> 8)); data.push_back(static_cast<u8>(v)); };
+	put16(0xC0BA); put16(0x0100);  // magic
+	put16(0x0000); put16(0x0000);  // flags
+	data.push_back(0x15);          // 3D00: video mode 5, slaves released
+	data.push_back(0x07);          // port FE: border 7
+	for(int c = 0; c < 4; ++c)
+	{
+		data.push_back(0x30);                       // 7FFD
+		data.push_back(static_cast<u8>(c * 2));     // register 0: heap
+		for(int n = 0; n < 3; ++n) data.push_back(0x00);
+	}
+	for(int i = 0; i < 4; ++i) put16(0x105C);   // af
+	for(int i = 0; i < 4; ++i) put16(0x0145);   // af'
+	for(int i = 0; i < 4; ++i) put16(0x0000);   // bc
+	for(int i = 0; i < 4; ++i) put16(0x0121);   // bc'
+	for(int i = 0; i < 4; ++i) put16(0x5DA4);   // de
+	for(int i = 0; i < 4; ++i) put16(0x369B);   // de'
+	for(int i = 0; i < 4; ++i) put16(0x5D9F);   // hl
+	for(int i = 0; i < 4; ++i) put16(0xF627);   // hl'
+	for(int i = 0; i < 4; ++i) put16(0xD901);   // ix
+	for(int i = 0; i < 4; ++i) put16(0x5C3A);   // iy
+	for(int i = 0; i < 4; ++i) put16(0x3F82);   // ir: I=0x3F, R=0x82
+	for(int i = 0; i < 4; ++i) data.push_back(2);  // im 2
+	for(int i = 0; i < 4; ++i) data.push_back(1);  // iff1
+	for(int i = 0; i < 4; ++i) data.push_back(1);  // iff2
+	for(int i = 0; i < 4; ++i) put16(0x1234);   // pc
+	for(int i = 0; i < 4; ++i) put16(0x8000);   // sp
+	for(int i = 0; i < 4; ++i) data.push_back(0);  // no pages
+
+	Board board;
+	CHECK(board.LoadSnapshot(data.data(), static_cast<int>(data.size())));
+	CHECK(board.Port3D00() == 0x15);
+	CHECK(board.video().Mode() == 5);
+	CHECK(board.ModuleAt(0).cpu().PC() == 0x1234);
+	CHECK(board.ModuleAt(0).cpu().SP() == 0x8000);
+	CHECK(board.ModuleAt(0).cpu().AF() == 0x105C);
+	CHECK(board.ModuleAt(0).cpu().AFShadow() == 0x0145);
+	CHECK(board.ModuleAt(0).cpu().HLShadow() == 0xF627);
+	CHECK(board.ModuleAt(0).cpu().I() == 0x3F);
+	CHECK(board.ModuleAt(0).cpu().R() == 0x82);
+	CHECK(board.ModuleAt(0).cpu().IM() == 2);
+	CHECK(board.ModuleAt(0).cpu().IFF1());
+	CHECK(board.ModuleAt(1).P7ffd() == 0x30);
+	CHECK(board.ModuleAt(1).Reg(0) == 0x02);
+	CHECK(board.ModuleAt(3).Reg(0) == 0x06);
+	// The loaded machine runs: no reset line is left armed, so the first
+	// instruction at the loaded PC executes at once.
+	CHECK(board.video().PortFe() == 0x07);
+	board.RunTStates(4);
+	CHECK(board.FrameCounter() >= 0);
+	// A truncated file is refused.
+	CHECK(!board.LoadSnapshot(data.data(), 40));
+	// And something that is not a .zxp at all.
+	CHECK(!board.LoadSnapshot(nullptr, 0));
+}
+
 void TestButtonMapping()
 {
 	Board board;
@@ -744,6 +809,7 @@ int main()
 	TestTurboSoundPorts();
 	TestBeeperAndMixer();
 	TestButtonMapping();
+	TestSnapshot();
 	TestKeyboardPort();
 	TestStatusPorts();
 

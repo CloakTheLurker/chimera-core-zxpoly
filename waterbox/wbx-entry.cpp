@@ -7,21 +7,51 @@
 // SetButton the per-button deltas; both write levels through the same Machine
 // path, so the machine sees the same levels whichever the engine uses.
 //
-// Milestone 0: no game file is read and no firmware is mounted (the platform's
-// ROM is built in from milestone 2); the machine runs its board and the
-// picture is the placeholder from machine.cpp. The exports are the whole of
-// what this core says to the frontend, so they are here to be checked now.
+// Milestone 6: no firmware is mounted (the platform's ROM is built in from
+// milestone 2), and the game file is the project's slot file, a .zxp snapshot
+// the core loads. Without one the machine boots the ROM. The exports are the
+// whole of what this core says to the frontend.
 #include "machine.h"
+#include <cstdio>
+#include <cstring>
 #include <emulibc.h>
 
 static wbxcore::Machine* g_machine = 0;
 static int16_t g_audio[wbxcore::Machine::kAudioPairsPerFrame * 2];
 static uint32_t g_audioPairs = 0;
 
+// The game file the engine mounted: its real name is in "rom.name", each file
+// is mounted under its own name (and "rom" plus a "/name" alias for a direct
+// open). A .zxp is loaded and run; without one the machine boots the ROM.
+static bool LoadMountedGame(const char* name)
+{
+  if(!name || !name[0]) return false;
+  if(g_machine->OpenGameFile(name)) return true;
+  if(name[0] != '/')
+  {
+    char slashed[520];
+    slashed[0] = '/';
+    std::strncpy(slashed + 1, name, sizeof slashed - 2);
+    slashed[sizeof slashed - 1] = 0;
+    if(g_machine->OpenGameFile(slashed)) return true;
+  }
+  return g_machine->OpenGameFile("rom");
+}
+
 ECL_EXPORT bool Init(void) {
   g_machine = new wbxcore::Machine();
-  g_machine->Reset();
-  return true;
+  bool loaded = false;
+  char romname[512] = {0};
+  FILE* romFile = std::fopen("rom.name", "rb");
+  if(romFile)
+  {
+    const size_t n = std::fread(romname, 1, sizeof romname - 1, romFile);
+    std::fclose(romFile);
+    romname[n] = 0;
+    loaded = LoadMountedGame(romname);
+  }
+  if(!loaded) g_machine->Reset();
+  return g_machine != 0;
 }
 
 ECL_EXPORT void FrameAdvance(uint64_t buttons) {

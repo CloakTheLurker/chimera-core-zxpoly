@@ -31,6 +31,7 @@
 #include "cpu.h"
 #include "sound.h"
 #include "video.h"
+#include "zxp.h"
 
 namespace zxpoly
 {
@@ -156,6 +157,11 @@ public:
 	int StepSplitCount() const { return split_count_; }
 	int StepSplit(int index) const { return split_[index]; }
 
+	/** A snapshot's module ports (7FFD and registers 0..3), set the way the
+	 * reference's fillPortByValues does: raw values, the memory mapping
+	 * refreshed, and no reset or interrupt pending. */
+	void LoadSnapshotPorts(const u8* ports);
+
 	// ---- the module's written registers and paging
 	u8 Reg(int n) const { return regs_[n]; }
 	u8 P7ffd() const { return p7ffd_; }
@@ -271,6 +277,10 @@ public:
 	 * the frame's end; a caller that changes the video mode afterwards (the
 	 * differential harness) renders it again here. */
 	void RenderPaper();
+
+	// ---- snapshots (core/zxp.h): a .zxp applied to a powered-on machine.
+	// Returns false when the bytes are not a .zxp.
+	bool LoadSnapshot(const u8* data, int size);
 
 	u8 ReadPort(int module, u16 port, int tact);
 	void WritePort(int module, u16 port, u8 value, int tact);

@@ -58,6 +58,7 @@ int main(int argc, char** argv)
 	const char* dump_border = nullptr;
 	const char* dump_audio = nullptr;
 	const char* sound_script = nullptr;
+	const char* snapshot = nullptr;
 	int render_mode = -1;
 	int watch_addr = -1;
 	int iterations = -1;
@@ -87,6 +88,7 @@ int main(int argc, char** argv)
 		else if(std::strcmp(argv[i], "--dump-border") == 0 && i + 1 < argc) dump_border = argv[++i];
 		else if(std::strcmp(argv[i], "--dump-audio") == 0 && i + 1 < argc) dump_audio = argv[++i];
 		else if(std::strcmp(argv[i], "--sound-script") == 0 && i + 1 < argc) sound_script = argv[++i];
+		else if(std::strcmp(argv[i], "--snapshot") == 0 && i + 1 < argc) snapshot = argv[++i];
 		else if(std::strcmp(argv[i], "--render-mode") == 0 && i + 1 < argc)
 			render_mode = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--watch-addr") == 0 && i + 1 < argc)
@@ -136,13 +138,24 @@ int main(int argc, char** argv)
 				" [--no-int] [--iterations N] [--until-tstates T] [--until-pc HEX]"
 				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--ram-pages] [--dump-ram FILE]"
 				" [--dump-paper FILE] [--dump-border FILE] [--dump-audio FILE]"
-				" [--sound-script FILE] [--render-mode N] [--watch-addr HEX]");
+				" [--sound-script FILE] [--snapshot FILE] [--render-mode N] [--watch-addr HEX]");
 			return 0;
 		}
 	}
 
 	wbxcore::Machine machine;
-	machine.Reset();
+	if(snapshot != nullptr)
+	{
+		if(!machine.OpenGameFile(snapshot))
+		{
+			std::fprintf(stderr, "run-native: cannot load snapshot %s\n", snapshot);
+			return 2;
+		}
+	}
+	else
+	{
+		machine.Reset();
+	}
 	if(port_trace) machine.Board().StartPortTrace();
 	if(iter_from >= 0) machine.Board().StartIterationTrace(iter_from, iter_count);
 	if(trace_t_from >= 0) machine.Board().StartIterationTraceRange(trace_t_from, trace_t_to);

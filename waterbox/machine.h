@@ -1,8 +1,9 @@
 /* waterbox/machine.h - the machine both the guest ABI and the native harness drive.
  *
- * Milestone 4: the board, the CPU, the picture and the sound are real. What the
- * adapter promises is the shape of the machine (one frame per call, a fixed
- * 640x512 picture, 960 stereo pairs per frame at 48 kHz, the 512K as memory).
+ * Milestone 6: the board, the CPU, the picture, the sound, the input and the
+ * `.zxp` snapshots are real. What the adapter promises is the shape of the
+ * machine (one frame per call, a fixed 640x512 picture, 960 stereo pairs per
+ * frame at 48 kHz, the 512K as memory) and that a loaded snapshot runs.
  */
 #pragma once
 
@@ -30,12 +31,21 @@ public:
 	static constexpr int kVsyncNumerator = 3125;  // 3,500,000 / 71,680, reduced
 	static constexpr int kVsyncDenominator = 64;
 
+	// A .zxp is at most 4 x 8 x (1 + 16K) + 146 bytes; the buffer is kept whole
+	// so a frontend reset can load the game again without touching the file.
+	static constexpr int kMaxSnapshotBytes = 640 * 1024;
+
 	Machine();
 
 	void Reset();
 	void FrameAdvance();
 	void ApplyMask(std::uint64_t mask);
 	void SetButton(int index, bool held);
+
+	/** Loads a game file: a .zxp snapshot. Returns false when the file cannot
+	 * be read or is not one, in which case the machine keeps running. A loaded
+	 * snapshot is applied by Reset, so a frontend reset starts the game again. */
+	bool OpenGameFile(const char* path);
 
 	std::uint64_t TStates() const;
 
@@ -52,6 +62,8 @@ private:
 
 	zxpoly::Board board_;
 	std::uint32_t video_[kVideoWidth * kVideoHeight];  // BGRA, the engine's format
+	std::uint8_t snapshot_[kMaxSnapshotBytes];         // the loaded .zxp, if any
+	int snapshot_size_ = 0;
 	std::uint64_t frames_;
 	std::uint64_t buttons_;
 };

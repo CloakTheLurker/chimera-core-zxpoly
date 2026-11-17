@@ -25,6 +25,7 @@ import com.igormaznitsa.zxpoly.components.ZxPolyModule;
 import com.igormaznitsa.zxpoly.components.sound.Beeper;
 import com.igormaznitsa.zxpoly.components.sound.TurboSoundNedoPc;
 import com.igormaznitsa.zxpoly.components.sound.VolumeProfile;
+import com.igormaznitsa.zxpoly.formats.FormatZXP;
 import com.igormaznitsa.zxpoly.components.video.BorderWidth;
 import com.igormaznitsa.zxpoly.components.video.VirtualKeyboardLook;
 import com.igormaznitsa.zxpoly.components.video.VideoController;
@@ -123,7 +124,7 @@ public final class BootOracle {
             else if ("--no-int".equals(args[i])) noInt = true;
             else if ("--help".equals(args[i])) {
                 System.out.println("usage: BootOracle [--rom FILE] [--frames N] [--no-int]"
-                        + " [--iterations N] [--until-tstates T] [--until-pc HEX]");
+                        + " [--iterations N] [--until-tstates T] [--until-pc HEX] [--snapshot FILE]");
                 System.out.println("env: BOOT_TRACE_FRAMES, BOOT_TRACE_T=FROM:TO, BOOT_ITER_TRACE=FROM:COUNT,"
                         + " BOOT_RAM_HEAPS, BOOT_DUMP_RAM=FILE, BOOT_DUMP_PAPER=FILE,"
                         + " BOOT_DUMP_BORDER=FILE, BOOT_RENDER_MODE=N, BOOT_DUMP_AUDIO=FILE,"
@@ -155,6 +156,27 @@ public final class BootOracle {
         board.set3D00(0, true);
         fillRam(board);
 
+        // A .zxp snapshot, loaded the way the emulator's own UI loads one: the
+        // CPUs and the devices are reset, then FormatZXP writes the registers,
+        // the module ports and the pages over them. The load lands on a running
+        // machine, so no reset line is armed and the frame counter starts at 0.
+        String snapshotPath = null;
+        for (int i = 0; i < args.length; ++i) {
+            if ("--snapshot".equals(args[i])) snapshotPath = args[++i];
+        }
+        boolean normalised = false;
+        if (snapshotPath != null) {
+            setField(board, "totalReset", false);
+            setField(board, "resetCounter", 0);
+            setField(board, "frameTiStatesCounter", 0);
+            board.forceResetAllCpu();
+            board.resetIoDevices();
+            new FormatZXP().loadFromArray(Path.of(snapshotPath).toFile(), board,
+                    board.getVideoController(), Files.readAllBytes(Path.of(snapshotPath)));
+            normaliseAy(board, true);
+            normalised = true;
+        }
+
         final String audioPath = System.getenv("BOOT_DUMP_AUDIO");
         final AudioRecorder audio = audioPath == null ? null : installAudioRecorder(board, audioPath);
         final String inputMaskText = System.getenv("BOOT_INPUT_MASK");
@@ -178,8 +200,6 @@ public final class BootOracle {
                 }
             }
         }
-        boolean normalised = false;
-
         final int tstatesFrame = TimingProfile.PENTAGON128.tstatesFrame;
         final boolean traceFrames = System.getenv("BOOT_TRACE_FRAMES") != null;
         final String traceT = System.getenv("BOOT_TRACE_T");
@@ -191,10 +211,12 @@ public final class BootOracle {
         int iterations = -1;
         long untilTstates = -1;
         int untilPc = -1;
+        long alignCounter = -1;
         for (int i = 0; i < args.length; ++i) {
             if ("--iterations".equals(args[i])) iterations = Integer.parseInt(args[++i]);
             else if ("--until-tstates".equals(args[i])) untilTstates = Long.parseLong(args[++i]);
             else if ("--until-pc".equals(args[i])) untilPc = Integer.parseInt(args[++i], 16);
+            else if ("--align-counter".equals(args[i])) alignCounter = Long.parseLong(args[++i]);
         }
         if (untilPc >= 0) {
             while (board.getModules()[0].getCpu().getRegister(Z80.REG_PC) != untilPc
@@ -254,7 +276,7 @@ public final class BootOracle {
                         // The AY chips seed their counter phase from nanoTime;
                         // the port starts it at 0, so the reference is set to the
                         // same after its first (reset) step.
-                        normaliseAy(board);
+                        normaliseAy(board, false);
                         normalised = true;
                     }
                     if (iteration >= iterFrom && iteration < iterFrom + iterCount) {
@@ -287,6 +309,15 @@ public final class BootOracle {
                             ports[1] & 0xFF, ports[2] & 0xFF, ports[3] & 0xFF, ports[4] & 0xFF,
                             module.read7FFD(), module.getLastM1Address());
                 }
+            }
+        }
+
+        if (alignCounter >= 0) {
+            // Run to the port's frame counter, which is a boundary of both
+            // machines: the port stops at whole instructions, and every one of
+            // them ends on a reference step boundary.
+            while (board.getFrameTiStates() < alignCounter) {
+                step(board, false);
             }
         }
 
@@ -604,7 +635,7 @@ public final class BootOracle {
      * reference's own runs differ; the port starts at 0, and this sets the
      * reference's counters to the same value. The machine-cycle counter keeps
      * what the reset step spent, as the port's does. */
-    private static void normaliseAy(final Motherboard board) throws Exception {
+    private static void normaliseAy(final Motherboard board, final boolean wholeChip) throws Exception {
         final TurboSoundNedoPc ts = board.findIoDevice(TurboSoundNedoPc.class);
         if (ts == null) {
             return;
@@ -617,7 +648,17 @@ public final class BootOracle {
             }
             setIntField(chip, "signalNcba", 0);
             setIntField(chip, "rngReg", 1);
+            if (wholeChip) {
+                setIntField(chip, "machineCycleCounter", 0);
+            }
         }
+    }
+
+    private static void setField(final Object o, final String name, final Object value)
+            throws Exception {
+        final java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(o, value);
     }
 
     private static Object fieldOf(final Object o, final String name) throws Exception {

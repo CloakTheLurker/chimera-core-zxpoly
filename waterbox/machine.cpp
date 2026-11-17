@@ -19,10 +19,39 @@ Machine::Machine() : board_(), frames_(0), buttons_(0)
 
 void Machine::Reset()
 {
-	board_.PowerOn();
+	if(snapshot_size_ > 0)
+	{
+		board_.LoadSnapshot(snapshot_, snapshot_size_);
+	}
+	else
+	{
+		board_.PowerOn();
+	}
 	frames_ = 0;
 	buttons_ = 0;
 	Paint();
+}
+
+bool Machine::OpenGameFile(const char* path)
+{
+	if(path == nullptr) return false;
+	FILE* file = std::fopen(path, "rb");
+	if(file == nullptr) return false;
+	const size_t read = std::fread(snapshot_, 1, sizeof snapshot_, file);
+	// A .zxp is a few pages at most; a file that does not fit is not one.
+	const bool tooBig = read == sizeof snapshot_ && std::fgetc(file) != EOF;
+	std::fclose(file);
+	if(read == 0 || tooBig) return false;
+	snapshot_size_ = static_cast<int>(read);
+
+	zxpoly::ZxpSnapshot parsed;
+	if(!zxpoly::ParseZxp(snapshot_, snapshot_size_, parsed))
+	{
+		snapshot_size_ = 0;
+		return false;
+	}
+	Reset();
+	return true;
 }
 
 void Machine::FrameAdvance()

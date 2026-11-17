@@ -21,6 +21,7 @@ CXX=${CXX:-g++}
   "$ROOT/core/device_layer.cpp" \
   "$ROOT/core/sound.cpp" \
   "$ROOT/core/video.cpp" \
+  "$ROOT/core/zxp.cpp" \
   "$ROOT/core/rom/zxpolytest_rom.cpp" \
   "$HERE/machine.cpp" \
   "$HERE/run-native.cpp"

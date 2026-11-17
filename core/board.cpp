@@ -247,6 +247,28 @@ void Module::BuildStepSplit(int prefixes)
 	if(remaining > 0) split_[split_count_++] = remaining;
 }
 
+void Module::LoadSnapshotPorts(const u8* ports)
+{
+	// ZxPolyModule.fillPortByValues, then the state a running machine has: no
+	// reset steps, no register window, no interrupt or wait pending.
+	p7ffd_ = ports[0];
+	for(int n = 0; n < 4; ++n) regs_[n] = ports[1 + n];
+	local_reset_counter_ = 0;
+	register_reading_counter_ = 0;
+	active_register_reading_ = false;
+	stop_address_wait_ = false;
+	wait_signal_ = false;
+	int_counter_ = -1;
+	nmi_counter_ = -1;
+	local_int_ = false;
+	local_nmi_ = false;
+	last_m1_address_ = 0;
+	last_spent_ = 0;
+	split_count_ = 1;
+	split_[0] = 0;
+	memory_.Update(HeapOffset(), p7ffd_);
+}
+
 int Module::HeapAddress(u16 addr) const
 {
 	int offset;
@@ -601,6 +623,58 @@ void Board::RenderPaper()
 		vram[i] = m.HeapOffset() + ((m.P7ffd() & k7FFDScreen) != 0 ? 0x1C000 : 0x14000);
 	}
 	video_.RenderPaper(ram_, vram, flash_);
+}
+
+bool Board::LoadSnapshot(const u8* data, int size)
+{
+	ZxpSnapshot snapshot;
+	if(!ParseZxp(data, size, snapshot)) return false;
+
+	// The reference loads a snapshot onto a machine that is running: the UI
+	// resets the CPUs and the devices, then FormatZXP writes the registers, the
+	// module ports and the pages over them. So the board starts from its
+	// power-on state (our RAM fill is the same deterministic sequence the boot
+	// oracle gives the reference) and no reset line is left armed.
+	PowerOn();
+	total_reset_ = false;
+	reset_counter_ = 0;
+
+	for(int c = 0; c < kModuleCount; ++c)
+	{
+		const ZxpCpu& src = snapshot.cpu[c];
+		Module& m = *modules_[c];
+		m.LoadSnapshotPorts(src.ports);
+
+		Cpu& cpu = m.cpu();
+		cpu.SetPC(src.pc);
+		cpu.SetSP(src.sp);
+		cpu.SetAF(src.af);
+		cpu.SetAFShadow(src.af_alt);
+		cpu.SetBC(src.bc);
+		cpu.SetBCShadow(src.bc_alt);
+		cpu.SetDE(src.de);
+		cpu.SetDEShadow(src.de_alt);
+		cpu.SetHL(src.hl);
+		cpu.SetHLShadow(src.hl_alt);
+		cpu.SetIX(src.ix);
+		cpu.SetIY(src.iy);
+		cpu.SetI(static_cast<u8>(src.ir >> 8));
+		cpu.SetR(static_cast<u8>(src.ir & 0xFF));
+		cpu.SetIM(src.im);
+		cpu.SetIFF1(src.iff1);
+		cpu.SetIFF2(src.iff2);
+
+		// The pages are the module's heap pages: page index * 16K from its heap.
+		for(int p = 0; p < src.page_count; ++p)
+		{
+			const int base = m.HeapOffset() + src.page_index[p] * kPageSize;
+			for(int i = 0; i < kPageSize; ++i) WriteRam(base + i, src.page_data[p][i]);
+		}
+	}
+
+	Set3D00(snapshot.port3d00, true);
+	video_.SetBorderColour(static_cast<u8>(snapshot.portfe & 0x07));
+	return true;
 }
 
 void Board::RunTStates(int tstates)

@@ -71,6 +71,7 @@ for f in \
   "$CORE/core/device_layer.cpp" \
   "$CORE/core/sound.cpp" \
   "$CORE/core/video.cpp" \
+  "$CORE/core/zxp.cpp" \
   "$CORE/core/rom/zxpolytest_rom.cpp" \
   "$CORE/waterbox/machine.cpp" \
   "$CORE/waterbox/guest-syscalls.cpp" \

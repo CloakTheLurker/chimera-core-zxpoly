@@ -73,6 +73,16 @@ public:
 	 * after the cycle's four T-states; the strobe is in the cycle. */
 	void LatchBorder(u8 value, int tact);
 
+	/** The border's colour latch, set without a beam change: the reference's
+	 * VideoController.setBorderColor, which a snapshot load uses. Both fills
+	 * take the new colour, so the frame that follows is drawn in it. */
+	void SetBorderColour(u8 colour)
+	{
+		port_fe_ = static_cast<u8>((port_fe_ & 0xF8) | (colour & 0x07));
+		pre_border_rgb_ = BorderRgb();
+		io_border_rgb_ = pre_border_rgb_;
+	}
+
 	/** The paper, from the modules' screen pages. vram_offset[m] is the flat
 	 * RAM offset of module m's current screen page (heap + 0x14000 or 0x1C000,
 	 * ZxPolyModule.readVideo). */
