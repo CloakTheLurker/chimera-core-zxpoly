@@ -494,18 +494,14 @@ u8 Board::ReadPort(int module, u16 port, int)
 {
 	// ZxPolyModule.readPort: 3D00 answers with the module's own status word,
 	// except on the master, which reads the mapped CPU's memory there.
-	u8 value;
 	if(port == kPort3D00)
 	{
-		value = (module == 0 && MappedCpu() > 0) ? ReadBusIo(module, port)
+		const u8 value = (module == 0 && MappedCpu() > 0) ? ReadBusIo(module, port)
 			: modules_[module]->ReadStatus3D00();
+		if(port_trace_on_) RecordPort(module, port, value, false);
+		return value;
 	}
-	else
-	{
-		value = ReadBusIo(module, port);
-	}
-	if(port_trace_on_) RecordPort(module, port, value, false);
-	return value;
+	return ReadBusIo(module, port);
 }
 
 void Board::RecordPort(int module, u16 port, u8 value, bool write)
@@ -550,18 +546,19 @@ u8 Board::ReadBusIo(int module, u16 port)
 		if(data < 0) continue;
 		result = result < 0 ? data : (result | data);
 	}
-	return result < 0 ? 0xFF : static_cast<u8>(result);
+	result = result < 0 ? 0xFF : (result & 0xFF);
+	if(port_trace_on_) RecordPort(module, port, static_cast<u8>(result), false);
+	return static_cast<u8>(result);
 }
 
 void Board::WritePort(int module, u16 port, u8 value, int)
 {
-	if(port_trace_on_) RecordPort(module, port, value, true);
-
 	Module& m = *modules_[module];
 	if((m.Reg(0) & kReg0IoWriteDisabled) != 0 && port != kPort7FFD) return;
 
 	if(port == kPort7FFD)
 	{
+		if(port_trace_on_) RecordPort(module, port, value, true);
 		// The master can send 7FFD through the mapped-CPU window instead of
 		// applying it to itself (ZXPOLY_wREG1_WRITE_MAPPED_IO_7FFD).
 		if(module == 0 && MappedCpu() != 0 && (m.Reg(1) & kReg1WriteMappedIo7FFD) != 0)
@@ -584,17 +581,21 @@ void Board::WriteBusIo(int module, u16 port, u8 value)
 	{
 		if(port == kPort3D00)
 		{
+			if(port_trace_on_) RecordPort(module, port, value, true);
 			Set3D00(value, false);
 			return;
 		}
 		if(MappedCpu() != 0)
 		{
+			// A write into the mapped CPU's memory: not a device access, so the
+			// port survey does not record it.
 			Module& target = *modules_[MappedCpu()];
 			WriteRam(target.HeapAddress(port), value);
 			target.PrepareLocalNmi();
 			return;
 		}
 	}
+	if(port_trace_on_) RecordPort(module, port, value, true);
 	DeviceWrite(module, port, value);
 }
 
