@@ -70,6 +70,9 @@ int main(int argc, char** argv)
 	long long trace_t_from = -1;
 	long long trace_t_to = -1;
 	int trace_from = -1;
+	bool covox = false;        // the board's fit and the picture's border, as
+	bool turbo_sound = false;  // the settings the guest reads (reference defaults)
+	zxpoly::BorderWidth border = zxpoly::BorderWidth::kFull;
 	for(int i = 1; i < argc; ++i)
 	{
 		if(std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = std::atoi(argv[++i]);
@@ -132,6 +135,15 @@ int main(int argc, char** argv)
 			}
 		}
 		else if(std::strcmp(argv[i], "--trace-from") == 0 && i + 1 < argc) trace_from = std::atoi(argv[++i]);
+		else if(std::strcmp(argv[i], "--covox") == 0) covox = true;
+		else if(std::strcmp(argv[i], "--turbo-sound") == 0) turbo_sound = true;
+		else if(std::strcmp(argv[i], "--border") == 0 && i + 1 < argc)
+		{
+			const char* name = argv[++i];
+			if(std::strcmp(name, "short") == 0) border = zxpoly::BorderWidth::kShort;
+			else if(std::strcmp(name, "none") == 0) border = zxpoly::BorderWidth::kNone;
+			else border = zxpoly::BorderWidth::kFull;
+		}
 		else if(std::strcmp(argv[i], "--help") == 0)
 		{
 			std::puts("usage: run-native [--frames N] [--input-mask K] [--input-from A] [--input-to B]"
@@ -139,12 +151,13 @@ int main(int argc, char** argv)
 				" [--no-int] [--iterations N] [--until-tstates T] [--until-pc HEX]"
 				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--ram-pages] [--dump-ram FILE]"
 				" [--dump-paper FILE] [--dump-border FILE] [--dump-audio FILE]"
-				" [--sound-script FILE] [--snapshot FILE] [--rom FILE] [--render-mode N] [--watch-addr HEX]");
+				" [--sound-script FILE] [--snapshot FILE] [--rom FILE] [--render-mode N] [--watch-addr HEX]"
+				" [--covox] [--turbo-sound] [--border full|short|none]");
 			return 0;
 		}
 	}
 
-	wbxcore::Machine machine;
+	wbxcore::Machine machine(covox, turbo_sound, border);
 	if(rom != nullptr && !machine.LoadRomFile(rom))
 	{
 		std::fprintf(stderr, "run-native: cannot load ROM %s (a 16K image is needed)\n", rom);
@@ -266,8 +279,8 @@ int main(int argc, char** argv)
 			}
 		}
 		const int pairs = machine.MixAudio(audio, wbxcore::Machine::kAudioPairsPerFrame);
-		bhash = Fnv1a(machine.Video(), sizeof(std::uint32_t) * wbxcore::Machine::kVideoWidth
-			* wbxcore::Machine::kVideoHeight, bhash);
+		bhash = Fnv1a(machine.Video(), sizeof(std::uint32_t) * static_cast<std::size_t>(machine.VideoWidth())
+			* static_cast<std::size_t>(machine.VideoHeight()), bhash);
 		mhash = Fnv1a(audio, sizeof(std::int16_t) * 2 * static_cast<std::size_t>(pairs), mhash);
 		if(audio_file != nullptr)
 		{
@@ -288,10 +301,13 @@ int main(int argc, char** argv)
 	state = MixHash(state, tstates);
 	state = MixHash(state, static_cast<std::uint64_t>(frames));
 
-	std::printf("run-native frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx input=%d lag=%d\n",
+	std::printf("run-native frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx"
+		" input=%d lag=%d video=%dx%d covox=%d ts=%d\n",
 		frames, static_cast<unsigned long long>(tstates),
 		static_cast<unsigned long long>(bhash), static_cast<unsigned long long>(mhash),
-		static_cast<unsigned long long>(state), machine.InputWasRead() ? 1 : 0, lag_frames);
+		static_cast<unsigned long long>(state), machine.InputWasRead() ? 1 : 0, lag_frames,
+		machine.VideoWidth(), machine.VideoHeight(),
+		machine.CovoxPresent() ? 1 : 0, machine.TurboSoundPresent() ? 1 : 0);
 
 	if(dump_state)
 	{
@@ -390,10 +406,10 @@ int main(int argc, char** argv)
 		if(f)
 		{
 			std::fwrite(machine.Video(), sizeof(std::uint32_t),
-				static_cast<std::size_t>(wbxcore::Machine::kVideoWidth) * wbxcore::Machine::kVideoHeight, f);
+				static_cast<std::size_t>(machine.VideoWidth()) * static_cast<std::size_t>(machine.VideoHeight()), f);
 			std::fclose(f);
 			std::printf("run-native: last frame in %s (%dx%d BGRA)\n", path,
-				wbxcore::Machine::kVideoWidth, wbxcore::Machine::kVideoHeight);
+				machine.VideoWidth(), machine.VideoHeight());
 		}
 	}
 	return 0;

@@ -3,6 +3,15 @@
     "slot.program.title": "ZX-Poly スナップショット",
     "slot.program.help": "起動する ZX-Poly スナップショット。コアが読み込み、映像・音・入力を伴ってプラットフォームのゲームを実行します。",
     "firmware.rom.display": "ZX Spectrum ROM",
-    "firmware.rom.description": "マシン自身の16K ROMです。ZX-Poly は CPU を追加した Spectrum 128 なので、ゲームは ROM のルーチンを呼びます。ATW2 は LDIR;RET と割り込みハンドラを使います。Amstrad のもので、プロジェクトが用意します。"
+    "firmware.rom.description": "マシン自身の16K ROMです。ZX-Poly は CPU を追加した Spectrum 128 なので、ゲームは ROM のルーチンを呼びます。ATW2 は LDIR;RET と割り込みハンドラを使います。Amstrad のもので、プロジェクトが用意します。",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "ポート 0xFB の Covox FB サウンドカード。参照実装と同じく既定ではオフです。",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "単一の AY の代わりに AY-3-8910 を 2 個（TurboSound NedoPC）使い、6 音チャンネルにします。参照実装と同じく既定ではオフです。",
+    "setting.border.display": "ボーダー幅",
+    "setting.border.description": "画像に表示するボーダーの量: フルは 640x512、ショートは 544x416、なしはペーパーのみの 512x384 です。",
+    "setting.border.option.full": "フル",
+    "setting.border.option.short": "ショート",
+    "setting.border.option.none": "なし"
   }
 }

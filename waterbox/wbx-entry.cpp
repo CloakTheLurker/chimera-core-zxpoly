@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <emulibc.h>
+#include <waterbox_settings.h>
 
 static wbxcore::Machine* g_machine = 0;
 static int16_t g_audio[wbxcore::Machine::kAudioPairsPerFrame * 2];
@@ -51,7 +52,20 @@ static bool LoadMountedGame(const char* name)
 // whole register says 1.
 ECL_EXPORT int32_t Init(void) {
   g_loadError[0] = 0;
-  g_machine = new wbxcore::Machine();
+  // The project's settings, read before the machine exists: a Covox at port
+  // 0xFB, the TurboSound pair (else the single ZX-128 AY), and how much of the
+  // border the picture shows. The defaults are the reference's: both devices
+  // off, the full border.
+  const bool covox = wbx_setting_bool("covox", 0) != 0;
+  const bool turbo_sound = wbx_setting_bool("turboSound", 0) != 0;
+  zxpoly::BorderWidth border = zxpoly::BorderWidth::kFull;
+  char border_name[16] = {0};
+  if(wbx_setting_str("border", border_name, sizeof border_name))
+  {
+    if(std::strcmp(border_name, "short") == 0) border = zxpoly::BorderWidth::kShort;
+    else if(std::strcmp(border_name, "none") == 0) border = zxpoly::BorderWidth::kNone;
+  }
+  g_machine = new wbxcore::Machine(covox, turbo_sound, border);
   // A Spectrum ROM the project supplied as firmware, over the built-in test
   // ROM: the platform's games call the ROM's own routines (ATW2 uses its
   // LDIR;RET at 0x33C3 and its interrupt handler at 0x0038).
@@ -109,8 +123,12 @@ ECL_EXPORT const uint32_t* GetVideoBgra(void) {
   return g_machine ? g_machine->Video() : 0;
 }
 
-ECL_EXPORT int32_t GetVideoWidth(void) { return wbxcore::Machine::kVideoWidth; }
-ECL_EXPORT int32_t GetVideoHeight(void) { return wbxcore::Machine::kVideoHeight; }
+ECL_EXPORT int32_t GetVideoWidth(void) {
+  return g_machine ? g_machine->VideoWidth() : wbxcore::Machine::kMaxVideoWidth;
+}
+ECL_EXPORT int32_t GetVideoHeight(void) {
+  return g_machine ? g_machine->VideoHeight() : wbxcore::Machine::kMaxVideoHeight;
+}
 
 // The engine's two memory domains, queried after Init: the machine's 512K
 // (writable: tools and RAM search use it) and the picture (read-only: the
@@ -129,7 +147,10 @@ ECL_EXPORT uint8_t* GetMemoryDomainPtr(int32_t i) {
 }
 ECL_EXPORT int64_t GetMemoryDomainSize(int32_t i) {
   if(i == 0) return wbxcore::Machine::kRamBytes;
-  if(i == 1) return (int64_t)wbxcore::Machine::kVideoWidth * wbxcore::Machine::kVideoHeight * 4;
+  // The picture's own size: the border setting chooses 640x512, 544x416 or
+  // 512x384, and the buffer holds the largest.
+  if(i == 1)
+    return g_machine ? (int64_t)g_machine->VideoWidth() * g_machine->VideoHeight() * 4 : 0;
   return 0;
 }
 ECL_EXPORT int32_t GetMemoryDomainWritable(int32_t i) { return i == 0 ? 1 : 0; }
@@ -142,6 +163,14 @@ ECL_EXPORT int32_t GetAudioSampleCount(void) { return (int32_t)g_audioPairs; }
 // The board has no keyboard yet, so nothing reads it: a frame is never a lag
 // frame until the input work lands.
 ECL_EXPORT int32_t InputWasRead(void) { return g_machine != 0 && g_machine->InputWasRead() ? 1 : 0; }
+
+// Whether the board was fitted with the Covox or the TurboSound pair: the gate
+// reads these to see the project's settings reach the machine (the engine has
+// no use for them, and neither is part of the machine's state).
+ECL_EXPORT int32_t CovoxPresent(void) { return g_machine != 0 && g_machine->CovoxPresent() ? 1 : 0; }
+ECL_EXPORT int32_t TurboSoundPresent(void) {
+  return g_machine != 0 && g_machine->TurboSoundPresent() ? 1 : 0;
+}
 
 ECL_EXPORT uint64_t GetTStates(void) { return g_machine ? g_machine->TStates() : 0; }
 

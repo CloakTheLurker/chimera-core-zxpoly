@@ -62,6 +62,33 @@ guest_args() {
   printf '%s' "$_out"
 }
 
+compare_lines() {
+  # $1 leg name, $2 the native summary line, $3 the guest's
+  _leg=$1
+  _n=$2
+  _g=$3
+  _ns=$(field state "$_n")
+  _gs=$(field state "$_g")
+  _nt=$(field tstates "$_n")
+  _gt=$(field tstates "$_g")
+  _ni=$(field input "$_n")
+  _gi=$(field input "$_g")
+  _nv=$(field video "$_n")
+  _gv=$(field video "$_g")
+  _nc=$(field covox "$_n")
+  _gc=$(field covox "$_g")
+  _nk=$(field ts "$_n")
+  _gk=$(field ts "$_g")
+  echo "gate leg $_leg: native tstates=$_nt state=$_ns input=$_ni video=$_nv covox=$_nc ts=$_nk"
+  echo "gate leg $_leg: guest  tstates=$_gt state=$_gs input=$_gi video=$_gv covox=$_gc ts=$_gk"
+  if [ "$_ns" = "$_gs" ] && [ "$_nt" = "$_gt" ] && [ "$_ni" = "$_gi" ] \
+    && [ "$_nv" = "$_gv" ] && [ "$_nc" = "$_gc" ] && [ "$_nk" = "$_gk" ] && [ -n "$_ns" ]; then
+    ok "$_leg" "the machine's picture, sound, T-states, input polling and settings are the same in both flavors"
+  else
+    bad "$_leg" "native and guest disagree ($_n / $_g)"
+  fi
+}
+
 compare() {
   # $1 leg name, $2+ arguments for both harnesses
   _leg=$1
@@ -77,19 +104,7 @@ compare() {
     bad "$_leg" "the guest harness failed: $_g"
     return 0
   fi
-  _ns=$(field state "$_n")
-  _gs=$(field state "$_g")
-  _nt=$(field tstates "$_n")
-  _gt=$(field tstates "$_g")
-  _ni=$(field input "$_n")
-  _gi=$(field input "$_g")
-  echo "gate leg $_leg: native tstates=$_nt state=$_ns input=$_ni"
-  echo "gate leg $_leg: guest  tstates=$_gt state=$_gs input=$_gi"
-  if [ "$_ns" = "$_gs" ] && [ "$_nt" = "$_gt" ] && [ "$_ni" = "$_gi" ] && [ -n "$_ns" ]; then
-    ok "$_leg" "the machine's picture, sound, T-states and input polling are the same in both flavors"
-  else
-    bad "$_leg" "native and guest disagree ($_n / $_g)"
-  fi
+  compare_lines "$_leg" "$_n" "$_g"
 }
 
 echo "gate: at least one frame, no input"
@@ -134,6 +149,41 @@ data += bytes([0, 0, 0, 0])                 # no heap pages
 open(sys.argv[1], "wb").write(bytes(data))
 PY
 compare m0-snapshot --frames 60 --snapshot build/gate-snapshot.zxp
+
+# The project's settings: the board's fit and the picture's border. Each leg
+# runs the same frames with and without the setting and requires native and
+# guest to agree; the setting's own field must show it arrived, and the plain
+# boot's must not - a leg whose setting changed nothing has no teeth.
+echo "gate: the project's settings reach the board in both flavors"
+_plain_boot=$("$NATIVE" --frames 60 2>&1)
+settings_leg() {
+  # $1 leg, $2 the summary field the setting shows in, $3 its wanted value,
+  # $4 the guest's settings JSON, $5... the native flags
+  _leg=$1
+  _field=$2
+  _want=$3
+  _json=$4
+  shift 4
+  _n=$("$NATIVE" --frames 60 "$@" 2>&1)
+  _g=$("$GUEST_DIR/run-wbx" --frames 60 --settings-json "$_json" "$GUEST_DIR/core.wbx" 2>&1)
+  compare_lines "$_leg" "$_n" "$_g"
+  _nv=$(field "$_field" "$_n")
+  _gv=$(field "$_field" "$_g")
+  _pv=$(field "$_field" "$_plain_boot")
+  if [ "$_nv" = "$_want" ] && [ "$_gv" = "$_want" ] && [ "$_pv" != "$_want" ]; then
+    ok "$_leg-teeth" "the setting arrived ($_field=$_want) and the plain boot says $_field=$_pv"
+  else
+    bad "$_leg-teeth" "the setting did not arrive ($_field: plain=$_pv native=$_nv guest=$_gv, wanted $_want)"
+  fi
+}
+printf '{"covox": true}' > "$ROOT/build/gate-settings-covox.json"
+settings_leg m0-settings-covox covox 1 "$ROOT/build/gate-settings-covox.json" --covox
+printf '{"turboSound": true}' > "$ROOT/build/gate-settings-turbo.json"
+settings_leg m0-settings-turbo ts 1 "$ROOT/build/gate-settings-turbo.json" --turbo-sound
+printf '{"border": "short"}' > "$ROOT/build/gate-settings-short.json"
+settings_leg m0-settings-border-short video 544x416 "$ROOT/build/gate-settings-short.json" --border short
+printf '{"border": "none"}' > "$ROOT/build/gate-settings-none.json"
+settings_leg m0-settings-border-none video 512x384 "$ROOT/build/gate-settings-none.json" --border none
 
 # A mounted file that is not a snapshot must be refused with a reason: Init
 # answers 0 and GetLoadError says what is wrong, which the engine shows after the

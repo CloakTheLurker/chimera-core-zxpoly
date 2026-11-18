@@ -3,6 +3,15 @@
     "slot.program.title": "Instantánea de ZX-Poly",
     "slot.program.help": "La instantánea de ZX-Poly que se va a iniciar: el núcleo la carga y ejecuta los juegos de la plataforma, con imagen, sonido y entrada.",
     "firmware.rom.display": "ROM del ZX Spectrum",
-    "firmware.rom.description": "La ROM de 16K de la máquina. ZX-Poly es un Spectrum 128 con CPU adicionales, así que sus juegos llaman a las rutinas de la ROM: ATW2 usa su LDIR;RET y su gestor de interrupciones. Es de Amstrad y la aporta el proyecto."
+    "firmware.rom.description": "La ROM de 16K de la máquina. ZX-Poly es un Spectrum 128 con CPU adicionales, así que sus juegos llaman a las rutinas de la ROM: ATW2 usa su LDIR;RET y su gestor de interrupciones. Es de Amstrad y la aporta el proyecto.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Una tarjeta de sonido Covox FB en el puerto 0xFB. Desactivada por defecto, como en la referencia.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Dos chips AY-3-8910 (TurboSound NedoPC) en lugar del AY único, para seis canales de sonido. Desactivado por defecto, como en la referencia.",
+    "setting.border.display": "Ancho del borde",
+    "setting.border.description": "Cuánto borde muestra la imagen: completo es 640x512, corto 544x416 y ninguno es solo el papel, 512x384.",
+    "setting.border.option.full": "Completo",
+    "setting.border.option.short": "Corto",
+    "setting.border.option.none": "Ninguno"
   }
 }

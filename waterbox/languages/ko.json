@@ -3,6 +3,15 @@
     "slot.program.title": "ZX-Poly 스냅샷",
     "slot.program.help": "부팅할 ZX-Poly 스냅샷입니다. 코어가 이를 불러와 화면, 소리, 입력과 함께 플랫폼의 게임을 실행합니다.",
     "firmware.rom.display": "ZX Spectrum ROM",
-    "firmware.rom.description": "기기 자체의 16K ROM입니다. ZX-Poly는 CPU가 추가된 Spectrum 128이므로 게임이 ROM의 루틴을 호출합니다. ATW2는 LDIR;RET와 인터럽트 핸들러를 사용합니다. Amstrad의 것이며 프로젝트에서 제공합니다."
+    "firmware.rom.description": "기기 자체의 16K ROM입니다. ZX-Poly는 CPU가 추가된 Spectrum 128이므로 게임이 ROM의 루틴을 호출합니다. ATW2는 LDIR;RET와 인터럽트 핸들러를 사용합니다. Amstrad의 것이며 프로젝트에서 제공합니다.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "0xFB 포트의 Covox FB 사운드 카드. 참조 구현과 같이 기본적으로 꺼져 있습니다.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "AY 하나 대신 AY-3-8910 두 개(TurboSound NedoPC)를 사용해 6개 사운드 채널을 냅니다. 참조 구현과 같이 기본적으로 꺼져 있습니다.",
+    "setting.border.display": "테두리 너비",
+    "setting.border.description": "화면에 보이는 테두리의 양: 전체는 640x512, 짧게는 544x416, 없음은 종이만 512x384입니다.",
+    "setting.border.option.full": "전체",
+    "setting.border.option.short": "짧게",
+    "setting.border.option.none": "없음"
   }
 }

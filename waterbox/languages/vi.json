@@ -3,6 +3,15 @@
     "slot.program.title": "Ảnh chụp ZX-Poly",
     "slot.program.help": "Ảnh chụp ZX-Poly cần khởi động: lõi nạp nó và chạy các trò chơi của nền tảng, với hình ảnh, âm thanh và đầu vào.",
     "firmware.rom.display": "ROM ZX Spectrum",
-    "firmware.rom.description": "ROM 16K riêng của máy. ZX-Poly là Spectrum 128 với CPU bổ sung, nên các trò chơi gọi các thủ tục của ROM: ATW2 dùng LDIR;RET và trình xử lý ngắt. Của Amstrad, dự án cung cấp."
+    "firmware.rom.description": "ROM 16K riêng của máy. ZX-Poly là Spectrum 128 với CPU bổ sung, nên các trò chơi gọi các thủ tục của ROM: ATW2 dùng LDIR;RET và trình xử lý ngắt. Của Amstrad, dự án cung cấp.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Card âm thanh Covox FB ở cổng 0xFB. Mặc định tắt, như trong bản tham chiếu.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Hai chip AY-3-8910 (TurboSound NedoPC) thay cho một AY, cho sáu kênh âm thanh. Mặc định tắt, như trong bản tham chiếu.",
+    "setting.border.display": "Độ rộng viền",
+    "setting.border.description": "Hình ảnh hiển thị bao nhiêu viền: đầy đủ là 640x512, ngắn là 544x416 và không có chỉ là tờ giấy, 512x384.",
+    "setting.border.option.full": "Đầy đủ",
+    "setting.border.option.short": "Ngắn",
+    "setting.border.option.none": "Không"
   }
 }

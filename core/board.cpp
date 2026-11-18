@@ -407,6 +407,12 @@ Board::Board()
 
 Board::~Board() = default;
 
+void Board::Configure(bool covox, bool turbo_sound, BorderWidth border)
+{
+	sound_.Configure(covox, turbo_sound);
+	video_.SetBorderWidth(border);
+}
+
 void Board::PowerOn()
 {
 	// The reference fills RAM with an unseeded Random's output at construction.
@@ -887,9 +893,11 @@ void Board::WriteBusIo(int module, u16 port, u8 value, int tact)
 	}
 	if(port_trace_on_) RecordPort(module, port, value, true);
 	// Every device sees the write. The video takes the border and beeper latch
-	// from port 0xFE (VideoController.writeIo), and the TurboSound takes the AY
-	// ports, whichever module wrote them.
+	// from port 0xFE (VideoController.writeIo), the Covox its level from 0xFB
+	// (CovoxFb.writeIo, when one is fitted), and the AY (or the TurboSound pair)
+	// the AY ports, whichever module wrote them.
 	if((port & 0xFF) == (kPortFe & 0xFF)) video_.LatchBorder(value, tact);
+	if((port & 0xFF) == (kPortCovox & 0xFF)) sound_.WriteCovox(value);
 	sound_.turbo_sound().WriteIo(port, value);
 	DeviceWrite(module, port, value);
 }

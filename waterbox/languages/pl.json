@@ -3,6 +3,15 @@
     "slot.program.title": "Zrzut ZX-Poly",
     "slot.program.help": "Zrzut ZX-Poly do uruchomienia: rdzeń wczytuje go i uruchamia gry platformy, z obrazem, dźwiękiem i wejściem.",
     "firmware.rom.display": "ROM ZX Spectrum",
-    "firmware.rom.description": "Własny 16K ROM maszyny. ZX-Poly to Spectrum 128 z dodatkowymi CPU, więc jego gry wywołują procedury ROM: ATW2 używa jego LDIR;RET i obsługi przerwań. Należy do Amstradu, dostarcza go projekt."
+    "firmware.rom.description": "Własny 16K ROM maszyny. ZX-Poly to Spectrum 128 z dodatkowymi CPU, więc jego gry wywołują procedury ROM: ATW2 używa jego LDIR;RET i obsługi przerwań. Należy do Amstradu, dostarcza go projekt.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Karta dźwiękowa Covox FB na porcie 0xFB. Domyślnie wyłączona, jak w referencji.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Dwa układy AY-3-8910 (TurboSound NedoPC) zamiast jednego AY, dla sześciu kanałów dźwięku. Domyślnie wyłączony, jak w referencji.",
+    "setting.border.display": "Szerokość obramowania",
+    "setting.border.description": "Ile obramowania pokazuje obraz: pełne to 640x512, krótkie 544x416, a brak to sam papier, 512x384.",
+    "setting.border.option.full": "Pełne",
+    "setting.border.option.short": "Krótkie",
+    "setting.border.option.none": "Brak"
   }
 }

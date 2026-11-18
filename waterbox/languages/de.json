@@ -3,6 +3,15 @@
     "slot.program.title": "ZX-Poly-Snapshot",
     "slot.program.help": "Der zu startende ZX-Poly-Snapshot: der Kern lädt ihn und führt die Spiele der Plattform mit Bild, Ton und Eingabe aus.",
     "firmware.rom.display": "ZX-Spectrum-ROM",
-    "firmware.rom.description": "Das eigene 16K-ROM der Maschine. ZX-Poly ist ein Spectrum 128 mit zusätzlichen CPUs, daher rufen seine Spiele die Routinen des ROMs auf: ATW2 nutzt dessen LDIR;RET und den Interrupt-Handler. Es gehört Amstrad, das Projekt liefert es."
+    "firmware.rom.description": "Das eigene 16K-ROM der Maschine. ZX-Poly ist ein Spectrum 128 mit zusätzlichen CPUs, daher rufen seine Spiele die Routinen des ROMs auf: ATW2 nutzt dessen LDIR;RET und den Interrupt-Handler. Es gehört Amstrad, das Projekt liefert es.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Eine Covox-FB-Soundkarte an Port 0xFB. Standardmäßig aus, wie in der Referenz.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Zwei AY-3-8910-Chips (TurboSound NedoPC) statt des einzelnen AY, für sechs Tonkanäle. Standardmäßig aus, wie in der Referenz.",
+    "setting.border.display": "Rahmenbreite",
+    "setting.border.description": "Wie viel Rahmen das Bild zeigt: voll ist 640x512, kurz 544x416 und keiner nur das Papier, 512x384.",
+    "setting.border.option.full": "Voll",
+    "setting.border.option.short": "Kurz",
+    "setting.border.option.none": "Keiner"
   }
 }

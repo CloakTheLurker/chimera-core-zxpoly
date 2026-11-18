@@ -9,8 +9,12 @@
 namespace wbxcore
 {
 
-Machine::Machine() : board_(), frames_(0), buttons_(0)
+Machine::Machine(bool covox, bool turbo_sound, zxpoly::BorderWidth border)
+	: board_(), frames_(0), buttons_(0)
 {
+	// The project's settings, before the first power-on: the board's fit and
+	// the picture's border are not part of the machine's state.
+	board_.Configure(covox, turbo_sound, border);
 	std::memset(video_, 0, sizeof video_);  // the border: black
 	board_.LoadRom(zxpoly::kZxPolyTestRom, static_cast<int>(zxpoly::kZxPolyTestRomSize));
 	board_.PowerOn();
@@ -115,8 +119,8 @@ int Machine::MixAudio(std::int16_t* out, int max_pairs) const
 
 void Machine::Paint()
 {
-	// The board's picture: the 512x384 paper centred in the border raster, as
-	// the engine's 640x512 BGRA frame.
+	// The board's picture: the paper in the border raster, as the engine's
+	// BGRA frame. The border setting decides how much of the border is in it.
 	board_.video().Compose(video_);
 }
 

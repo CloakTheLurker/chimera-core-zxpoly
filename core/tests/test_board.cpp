@@ -624,21 +624,40 @@ void TestPicture()
 
 	board.RunFrame();
 
-	static u32 picture[Video::kPictureWidth * Video::kPictureHeight];
+	static u32 picture[Video::kMaxPictureWidth * Video::kMaxPictureHeight];
 	board.video().Compose(picture);
+	const int width = board.video().PictureWidth();
+	const int height = board.video().PictureHeight();
+	CHECK(width == 640);
+	CHECK(height == 512);
 
-	// The paper is centred: its first pixel at (64,64), doubled.
-	CHECK(picture[64 * Video::kPictureWidth + 64] == 0xFFBEBEBE);
-	CHECK(picture[64 * Video::kPictureWidth + 65] == 0xFFBEBEBE);
-	CHECK(picture[64 * Video::kPictureWidth + 66] == 0xFF000000);
+	// The paper is centred in the full border: its first pixel at (64,64), doubled.
+	CHECK(picture[64 * width + 64] == 0xFFBEBEBE);
+	CHECK(picture[64 * width + 65] == 0xFFBEBEBE);
+	CHECK(picture[64 * width + 66] == 0xFF000000);
 	// The border is the colour the beam painted, all around.
 	CHECK(picture[0] == 0xFFBE0000);
-	CHECK(picture[63 * Video::kPictureWidth + 63] == 0xFFBE0000);
-	CHECK(picture[64 * Video::kPictureWidth + 576] == 0xFFBE0000);
-	CHECK(picture[(Video::kPictureHeight - 1) * Video::kPictureWidth + Video::kPictureWidth - 1]
-		== 0xFFBE0000);
+	CHECK(picture[63 * width + 63] == 0xFFBE0000);
+	CHECK(picture[64 * width + 576] == 0xFFBE0000);
+	CHECK(picture[(height - 1) * width + width - 1] == 0xFFBE0000);
 	// And the paper's last column is inside the paper, not the border.
-	CHECK(picture[64 * Video::kPictureWidth + 575] == 0xFF000000);
+	CHECK(picture[64 * width + 575] == 0xFF000000);
+
+	// The narrower widths show less border and the same paper: short is 16
+	// pixels each side (the reference's BORDER_SHORT), none is the paper alone.
+	board.video().SetBorderWidth(BorderWidth::kShort);
+	board.video().Compose(picture);
+	CHECK(board.video().PictureWidth() == 544);
+	CHECK(board.video().PictureHeight() == 416);
+	CHECK(picture[16 * 544 + 16] == 0xFFBEBEBE);   // paper at (16,16)
+	CHECK(picture[15 * 544 + 15] == 0xFFBE0000);   // the 16-pixel border
+	board.video().SetBorderWidth(BorderWidth::kNone);
+	board.video().Compose(picture);
+	CHECK(board.video().PictureWidth() == 512);
+	CHECK(board.video().PictureHeight() == 384);
+	CHECK(picture[0] == 0xFFBEBEBE);               // the paper's first pixel
+	CHECK(picture[383 * 512 + 511] == 0xFF000000); // and its last
+	board.video().SetBorderWidth(BorderWidth::kFull);
 }
 
 void TestAyChip()
@@ -685,7 +704,10 @@ void TestAyChip()
 
 void TestTurboSoundPorts()
 {
+	// The pair fitted: chip 0 is the ZX-128 AY, chip 1 the second chip, and the
+	// value written to an address port picks which one.
 	Board board;
+	board.Configure(false, true, BorderWidth::kFull);
 	Settle(board);
 
 	// Chip 0's mixer to 0x38 through the ports; chip 1 stays at 0.
@@ -706,10 +728,54 @@ void TestTurboSoundPorts()
 	CHECK(board.ReadPort(0, 0xBFFD, 0) == 0x38);
 }
 
+void TestSingleAyPorts()
+{
+	// Without the pair the machine has Zx128Ay8910: the same ports, one chip,
+	// and the value written to an address port is a register number - so 0xFF
+	// latches register 15 and only the one chip answers.
+	Board board;  // the default fit: no pair
+	CHECK(!board.sound().turbo_sound().TurboSoundPresent());
+	Settle(board);
+
+	board.WritePort(0, 0xFFFD, 0x07, 0);  // register 7 on the one chip
+	board.WritePort(0, 0xBFFD, 0x38, 0);
+	CHECK(board.ReadPort(0, 0xBFFD, 0) == 0x38);
+
+	// 0xFF is register 15 through this chip, not a chip-select: register 7 is
+	// still selected when the next data byte comes.
+	board.WritePort(0, 0xFFFD, 0xFF, 0);
+	CHECK(board.ReadPort(0, 0xBFFD, 0) == 0x00);  // register 15, reset value
+	board.WritePort(0, 0xFFFD, 0x07, 0);
+	board.WritePort(0, 0xBFFD, 0x3E, 0);
+	CHECK(board.ReadPort(0, 0xBFFD, 0) == 0x3E);
+}
+
+void TestCovox()
+{
+	// A fitted Covox takes its level from port 0xFB; without one the port is
+	// just an unused address and the channel stays silent.
+	Board plain;
+	plain.WritePort(0, 0x00FB, 0x80, 0);
+	CHECK(plain.sound().Channel(kChannelCovox) == 0);
+	CHECK(!plain.sound().CovoxPresent());
+
+	Board board;
+	board.Configure(true, false, BorderWidth::kFull);
+	CHECK(board.sound().CovoxPresent());
+	board.WritePort(0, 0x00FB, 0x80, 0);
+	CHECK(board.sound().Channel(kChannelCovox) == 0x80);
+	// Any address with 0xFB in its low byte reaches it (CovoxFb.writeIo tests
+	// the low byte only), and the machine's reset clears it.
+	board.WritePort(0, 0x80FB, 0x40, 0);
+	CHECK(board.sound().Channel(kChannelCovox) == 0x40);
+	board.PowerOn();
+	CHECK(board.sound().Channel(kChannelCovox) == 0);
+}
+
 void TestBeeperAndMixer()
 {
 	Sound sound;
-	sound.Reset();
+	sound.Reset();  // the default fit: beeper + one AY, three channels
 
 	// The beeper's channel from port 0xFE: the speaker bit (4) is the loudest
 	// level, the tape-out bit (3) alone is level 14.
@@ -722,20 +788,51 @@ void TestBeeperAndMixer()
 	sound.SetBeeperFromPortFe(0x18);
 	CHECK(sound.Channel(kChannelBeeper) == 0xFF);
 
+	// The same beeper level through each of MixerUtilsABC's four mixes: the
+	// middle is at 0.7 and the whole is scaled for three, four, five or six
+	// 0..255 channels (Short.MAX_VALUE / (255 * N)).
+	struct Case
+	{
+		bool covox;
+		bool turbo_sound;
+		Mixer variant;
+		std::int16_t level;
+	};
+	const Case cases[] = {
+		{false, false, Mixer::kBeeperAy, 7646},
+		{true, false, Mixer::kBeeperAyCovox, 5734},
+		{false, true, Mixer::kBeeperAyTurboSound, 4587},
+		{true, true, Mixer::kBeeperAyTurboSoundCovox, 3823},
+	};
+	for(const Case& c : cases)
+	{
+		Sound mixed;
+		mixed.Configure(c.covox, c.turbo_sound);
+		mixed.Reset();
+		CHECK(mixed.MixerVariant() == c.variant);
+		mixed.SetBeeperFromPortFe(0x10);
+		mixed.EndStep(kFrameTStates);
+		mixed.EndFrame();
+		CHECK(mixed.Samples()[0] == c.level);
+		CHECK(mixed.Samples()[1] == c.level);
+		CHECK(mixed.Samples()[959 * 2 + 1] == c.level);
+	}
+
 	// Half a frame of the loudest beeper, then silence: the first 480 samples
-	// are the mixed level, the rest zero. The mixer puts the middle channel at
-	// 0.7 and scales for five 0..255 channels.
-	sound.SetBeeperFromPortFe(0x10);
-	sound.EndStep(kFrameTStates / 2);
-	sound.SetBeeperFromPortFe(0x00);
-	sound.EndStep(kFrameTStates / 2);
-	sound.EndFrame();
-	const std::int16_t* samples = sound.Samples();
-	CHECK(samples[0] == 4587);
-	CHECK(samples[1] == 4587);
-	CHECK(samples[479 * 2] == 4587);
-	CHECK(samples[480 * 2] == 0);
-	CHECK(samples[959 * 2 + 1] == 0);
+	// are the mixed level, the rest zero (the pair fitted, as the boot oracle
+	// runs it).
+	Sound five;
+	five.Configure(false, true);
+	five.Reset();
+	five.SetBeeperFromPortFe(0x10);
+	five.EndStep(kFrameTStates / 2);
+	five.SetBeeperFromPortFe(0x00);
+	five.EndStep(kFrameTStates / 2);
+	five.EndFrame();
+	CHECK(five.Samples()[0] == 4587);
+	CHECK(five.Samples()[1] == 4587);
+	CHECK(five.Samples()[479 * 2] == 4587);
+	CHECK(five.Samples()[480 * 2] == 0);
 }
 
 void TestSnapshot()
@@ -890,6 +987,8 @@ int main()
 	TestPicture();
 	TestAyChip();
 	TestTurboSoundPorts();
+	TestSingleAyPorts();
+	TestCovox();
 	TestBeeperAndMixer();
 	TestButtonMapping();
 	TestSnapshot();

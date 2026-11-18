@@ -295,26 +295,45 @@ void Video::RenderPaper(const u8* ram, const int* vram_offset, bool flash)
 	}
 }
 
+Video::Crop Video::CropOf(BorderWidth width)
+{
+	// The raster is 4 picture pixels per T-state across and 2 rows per line.
+	// full: 16 T-states and 32 lines of border on each side (the owner's
+	// 640x512); short: 4 T-states and 8 lines (16 pixels, the reference's
+	// BORDER_SHORT); none: the paper, 128 x 192 T-states and 192 lines.
+	switch(width)
+	{
+	case BorderWidth::kShort:
+		return Crop{544, 416, 16, 16, kPaperFirstTact - 4, kPaperFirstLine - 8};
+	case BorderWidth::kNone:
+		return Crop{512, 384, 0, 0, kPaperFirstTact, kPaperFirstLine};
+	case BorderWidth::kFull:
+		break;
+	}
+	return Crop{640, 512, 64, 64, kPaperFirstTact - 16, kPaperFirstLine - 32};
+}
+
 void Video::Compose(u32* out) const
 {
-	for(int y = 0; y < kPictureHeight; ++y)
+	const Crop crop = CropOf(border_width_);
+	for(int y = 0; y < crop.height; ++y)
 	{
-		const int line = kFirstBorderLine + y / 2;
+		const int line = crop.first_line + y / 2;
 		const u32* border_row = border_ + line * kRasterTacts;
-		u32* row = out + y * kPictureWidth;
-		if(y >= kPaperY && y < kPaperY + kPaperHeight)
+		u32* row = out + y * crop.width;
+		if(y >= crop.paper_y && y < crop.paper_y + kPaperHeight)
 		{
-			const u32* paper_row = paper_ + (y - kPaperY) * kPaperWidth;
-			for(int x = 0; x < kPictureWidth; ++x)
+			const u32* paper_row = paper_ + (y - crop.paper_y) * kPaperWidth;
+			for(int x = 0; x < crop.width; ++x)
 			{
-				row[x] = x >= kPaperX && x < kPaperX + kPaperWidth
-					? paper_row[x - kPaperX]
-					: border_row[kFirstBorderTact + x / 4];
+				row[x] = x >= crop.paper_x && x < crop.paper_x + kPaperWidth
+					? paper_row[x - crop.paper_x]
+					: border_row[crop.first_tact + x / 4];
 			}
 		}
 		else
 		{
-			for(int x = 0; x < kPictureWidth; ++x) row[x] = border_row[kFirstBorderTact + x / 4];
+			for(int x = 0; x < crop.width; ++x) row[x] = border_row[crop.first_tact + x / 4];
 		}
 	}
 }

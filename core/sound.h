@@ -41,7 +41,7 @@ extern const u8 kSoundLevels[16];
 enum : int
 {
 	kChannelBeeper = 0,
-	kChannelCovox = 1,   // unused: no Covox on this board
+	kChannelCovox = 1,   // Covox FB, when the board is fitted with one
 	kChannelAyA = 2,
 	kChannelAyB = 3,
 	kChannelAyC = 4,
@@ -49,6 +49,19 @@ enum : int
 	kChannelTsB = 6,
 	kChannelTsC = 7,
 };
+
+// Which of the mixer's four shapes the machine is using: the reference builds
+// Beeper with covoxPresented/turboSoundPresented and picks the MixerUtilsABC
+// function pair from the two flags, which also changes the scaling (three, four,
+// five or six 0..255 channels).
+enum class Mixer
+{
+	kBeeperAy,          // scaleLeft3: beeper + one AY
+	kBeeperAyCovox,     // scaleLeft4: and the Covox in the middle
+	kBeeperAyTurboSound,        // scaleLeft5: and the second AY
+	kBeeperAyTurboSoundCovox,   // scaleLeft6: both
+};
+
 
 // One AY-3-8910 (Ay8910Chip): the tone, noise and envelope generators and the
 // register file. The outputs are the three channel levels in 0..15, which the
@@ -111,11 +124,17 @@ private:
 	int level_c_ = 0;
 };
 
-// TurboSoundNedoPc: two AY chips, chip 0 selected by 0xFF written to an address
-// port, chip 1 by 0xFE.
+// The AY the machine is fitted with: the TurboSound pair (TurboSoundNedoPc) or
+// the single ZX-128 AY (Zx128Ay8910). Both answer the same ports; the pair adds
+// chip selection by the value written to an address port (0xFF selects chip 0,
+// 0xFE chip 1), while a single AY latches that value as a register number.
 class TurboSound
 {
 public:
+	/** Motherboard's useTurboSound: true fits the pair, false the one chip. */
+	void Configure(bool turbo_sound) { turbo_sound_ = turbo_sound; }
+	bool TurboSoundPresent() const { return turbo_sound_; }
+
 	void Reset();
 	int ReadIo(u16 port) const;
 	void WriteIo(u16 port, u8 value);
@@ -124,20 +143,41 @@ public:
 	 * then their levels go into the beeper's channels through the profile. */
 	void PostStep(int spent, u8* channels);
 
+	const Ay8910& Chip0() const { return chip0_; }
+	const Ay8910& Chip1() const { return chip1_; }
+
 private:
+	Ay8910& Selected() { return turbo_sound_ && selected_ == 1 ? chip1_ : chip0_; }
+	const Ay8910& Selected() const { return turbo_sound_ && selected_ == 1 ? chip1_ : chip0_; }
+
 	Ay8910 chip0_;
 	Ay8910 chip1_;
 	int selected_ = 0;
+	bool turbo_sound_ = false;
 };
 
 // Beeper: the channel levels, the mixer and the frame's samples.
 class Sound
 {
 public:
+	/** Beeper's covoxPresented/turboSoundPresented: which channels exist and
+	 * which of MixerUtilsABC's function pairs mixes them. Set once, before
+	 * Reset; neither is part of the machine's state. */
+	void Configure(bool covox, bool turbo_sound);
+	bool CovoxPresent() const { return covox_present_; }
+	Mixer MixerVariant() const { return mixer_; }
+
 	void Reset();
 
 	/** Motherboard.step: the beeper's level from the video's port 0xFE latch. */
 	void SetBeeperFromPortFe(u8 port_fe);
+
+	/** CovoxFb.writeIo: a value written to port 0xFB when the board is fitted
+	 * with one; the channel is the raw 0..255 level, not a profile entry. */
+	void WriteCovox(u8 value)
+	{
+		if(covox_present_) channels_[kChannelCovox] = value;
+	}
 
 	/** The reference's postStep: the AY chips step and set their channels. */
 	void PostStep(int spent);
@@ -159,6 +199,8 @@ private:
 	void Mix(int& left, int& right) const;
 
 	TurboSound turbo_sound_;
+	Mixer mixer_ = Mixer::kBeeperAy;
+	bool covox_present_ = false;
 	u8 channels_[kSoundChannels] = {};
 	std::int16_t samples_[kSamplesPerFrame * 2] = {};
 	int frame_tstates_ = 0;   // the audio clock within the frame

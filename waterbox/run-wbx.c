@@ -50,7 +50,7 @@ static int32_t state_write(uintptr_t ud, const uint8_t *data, uintptr_t size) {
  * file at any time. */
 typedef struct { const uint8_t *data; size_t len, pos; } memreader;
 
-#define MAX_MOUNTS 4
+#define MAX_MOUNTS 6
 static char mount_names[MAX_MOUNTS][260];
 static char rom_name_bytes[260];
 static memreader mount_readers[MAX_MOUNTS];
@@ -142,6 +142,7 @@ int main(int argc, char **argv) {
   int frames = 300;
   uint64_t input_mask = 0;
   int input_from = -1, input_to = -1;
+  const char *settings_file = NULL;
   for(int i = 1; i < argc; i++) {
     if(!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
     else if(!strcmp(argv[i], "--input-mask") && i + 1 < argc) input_mask = strtoull(argv[++i], NULL, 0);
@@ -152,10 +153,11 @@ int main(int argc, char **argv) {
     else if(!strcmp(argv[i], "--load-state") && i + 1 < argc) load_state = argv[++i];
     else if(!strcmp(argv[i], "--seed-bhash") && i + 1 < argc) { seed_bhash = strtoull(argv[++i], NULL, 16); seeded = true; }
     else if(!strcmp(argv[i], "--seed-mhash") && i + 1 < argc) { seed_mhash = strtoull(argv[++i], NULL, 16); seeded = true; }
+    else if(!strcmp(argv[i], "--settings-json") && i + 1 < argc) settings_file = argv[++i];
     else if(!strcmp(argv[i], "--help")) {
-      puts("usage: run-wbx [--frames N] [--game FILE] [--save-state FILE]"
-           " [--load-state FILE] [--seed-bhash HEX] [--seed-mhash HEX]"
-           " [--input-mask K] [--input-from A] [--input-to B] <core.wbx>");
+      puts("usage: run-wbx [--frames N] [--game FILE] [--settings-json FILE]"
+           " [--save-state FILE] [--load-state FILE] [--seed-bhash HEX]"
+           " [--seed-mhash HEX] [--input-mask K] [--input-from A] [--input-to B] <core.wbx>");
       return 0;
     }
     else wbx = argv[i];
@@ -181,6 +183,9 @@ int main(int argc, char **argv) {
    * one: under its own name, under "/name", under "rom", with "rom.name"
    * carrying the name. Without one the core boots its built-in ROM. */
   if(game && !mount_game(h, game)) return 1;
+  /* The project's settings, mounted the way the engine mounts them: the guest's
+   * Init reads them for the board's fit and the picture's border. */
+  if(settings_file && !mount_file(h, "settings", settings_file, false)) return 1;
 
   wbx_activate_host(h, &r);
   /* The engine's Init contract: EXACTLY 1 starts the machine, and anything else
@@ -228,6 +233,11 @@ int main(int argc, char **argv) {
   int_fn GetVideoHeight = (int_fn)proc(h, "GetVideoHeight");
   tstates_fn GetTStates = (tstates_fn)proc(h, "GetTStates");
   int_fn InputWasRead = (int_fn)proc(h, "InputWasRead");
+  /* The board's fit, as the core applied the settings (harness-only exports). */
+  int_fn CovoxPresent = (int_fn)proc_optional(h, "CovoxPresent");
+  int_fn TurboSoundPresent = (int_fn)proc_optional(h, "TurboSoundPresent");
+  const int covox_fitted = CovoxPresent != NULL ? CovoxPresent() : -1;
+  const int turbo_sound_fitted = TurboSoundPresent != NULL ? TurboSoundPresent() : -1;
 
   const int32_t width = GetVideoWidth();
   const int32_t height = GetVideoHeight();
@@ -271,9 +281,10 @@ int main(int argc, char **argv) {
   state = mix_hash(state, mhash);
   state = mix_hash(state, tstates);
   state = mix_hash(state, (uint64_t)frames);
-  printf("run-wbx frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx input=%d lag=%d\n",
+  printf("run-wbx frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx input=%d lag=%d video=%dx%d covox=%d ts=%d\n",
     frames, (unsigned long long)tstates, (unsigned long long)bhash,
     (unsigned long long)mhash, (unsigned long long)state,
-    InputWasRead() ? 1 : 0, lag_frames);
+    InputWasRead() ? 1 : 0, lag_frames, width, height,
+    covox_fitted, turbo_sound_fitted);
   return 0;
 }

@@ -788,3 +788,53 @@ after; the 1.0.0 bundle, given the same project and the pre-fix guest, showed th
 same message and with the fix dumped 5 frames. A project whose program slot holds
 a file that is not a snapshot now says "ZX-Poly: the file is not a ZX-Poly
 snapshot (this core reads .zxp files)".
+
+## 2026-11-18 - Covox, TurboSound and the border width
+
+The owner asked for Covox and TurboSound as toggleable settings and for a border
+width setting (full, short, none). The defaults are the reference's for the two
+sound devices - both off - and the owner's 640x512 window for the border, which
+is what this core has always drawn.
+
+- **The mixer** is now `MixerUtilsABC`'s four pairs, chosen as the reference's
+  `Beeper` chooses them from `covoxPresented`/`turboSoundPresented`: three
+  0..255 channels (beeper + one AY), four with the Covox, five with the pair and
+  six with both, each scaled by `Short.MAX_VALUE / (255 * N)` with the middle at
+  0.7. The same loudest beeper reads 7646, 5734, 4587 and 3823 in the four.
+- **The Covox** is `CovoxFb`: a write with 0xFB in its low byte sets the channel
+  to the raw 0..255 value (the reference gates it on `!isTrdosActive()`, which
+  this machine, having no TR-DOS, always satisfies). Off, the port is unused and
+  the channel stays silent.
+- **The AY** without the pair is `Zx128Ay8910`: the same ports, one chip, and
+  the value written to an address port is a register number, so 0xFF latches
+  register 15 instead of selecting a second chip. With the pair it is
+  `TurboSoundNedoPc`, chip 0 by 0xFF and chip 1 by 0xFE.
+- **The border width** is `VideoController`'s `BorderWidth`: full is the owner's
+  640x512 (64 pixels of border each side), short 544x416 (16 pixels each side,
+  the reference's `BORDER_SHORT`) and none 512x384 (the paper alone). The
+  reference's own full border would be 768x608 and would change the picture the
+  owner fixed; the sizes are otherwise the reference's. The picture size is
+  reported by `GetVideoWidth`/`GetVideoHeight`, which the engine reads once
+  after Init; the raster and the paper are kept whole, so a savestate taken in
+  one width restores in another (the window is a display setting, not state).
+
+Measured: the boot's mixed audio is unchanged by the defaults because the boot
+is silent (a zero middle mixes to zero at any scale), and the gate's parity legs
+report the same state in both flavors at `covox=1 ts=0`, `covox=0 ts=1`,
+`video=544x416` and `video=512x384`. 27 board tests, three new (the single AY's
+register latch, the Covox port with and without the card, the four mixes) and
+one extended (the three picture sizes and the paper's corner in each). The gate
+gained `m0-settings-covox`, `-turbo`, `-border-short` and `-border-none`, each
+with a teeth leg that requires the setting to have arrived where the plain boot
+had the other value. Broken once and seen to fail: a guest that ignored `covox`
+and a native harness that ignored `--border` turned 6 of the 15 legs red.
+
+The two disks the owner named for the test, `SpiderCovox.trd` and `fear.trd`,
+are ordinary TR-DOS disks (`boot.B` loaders, no `ploader.C`): the converter
+refuses them and this core has no TR-DOS, so the owner chose to add TR-DOS
+support rather than substitute a synthetic test. That is the next entry.
+
+The settings' texts and the three border labels are keys in all 25 language
+tables of the package (English is the source; the other 24 are AI-assisted and
+have not been reviewed by native speakers, as the rest of the tables' settings
+texts).

@@ -3,6 +3,15 @@
     "slot.program.title": "ZX-Poly anlık görüntüsü",
     "slot.program.help": "Açılacak ZX-Poly anlık görüntüsü: çekirdek onu yükler ve platformun oyunlarını görüntü, ses ve girişle çalıştırır.",
     "firmware.rom.display": "ZX Spectrum ROM",
-    "firmware.rom.description": "Makinenin kendi 16K ROM'u. ZX-Poly, ek CPU'lara sahip bir Spectrum 128'dir; bu yüzden oyunları ROM'un yordamlarını çağırır: ATW2, LDIR;RET ve kesme işleyicisini kullanır. Amstrad'a aittir, proje sağlar."
+    "firmware.rom.description": "Makinenin kendi 16K ROM'u. ZX-Poly, ek CPU'lara sahip bir Spectrum 128'dir; bu yüzden oyunları ROM'un yordamlarını çağırır: ATW2, LDIR;RET ve kesme işleyicisini kullanır. Amstrad'a aittir, proje sağlar.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "0xFB portunda bir Covox FB ses kartı. Referanstaki gibi varsayılan olarak kapalı.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Tek AY yerine iki AY-3-8910 yongası (TurboSound NedoPC), altı ses kanalı için. Referanstaki gibi varsayılan olarak kapalı.",
+    "setting.border.display": "Kenarlık genişliği",
+    "setting.border.description": "Görüntünün ne kadar kenarlık gösterdiği: tam 640x512, kısa 544x416 ve hiç yalnızca kâğıt, 512x384.",
+    "setting.border.option.full": "Tam",
+    "setting.border.option.short": "Kısa",
+    "setting.border.option.none": "Hiç"
   }
 }

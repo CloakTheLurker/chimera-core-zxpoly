@@ -47,13 +47,16 @@ constexpr u8 kRegDataMask[16] = {
 
 // MixerUtils's constants and Math.min(Short.MAX_VALUE, Math.round(...)).
 constexpr float kMixCoeffMiddle = 0.7f;
-constexpr float kScaleFactor5 = 32767.0f / (255.0f * 5.0f);
 
-int ScaleLevel(int source, int middle)
+// MixerUtils.scaleLeftN: Short.MAX_VALUE / (255 * N), where N is how many
+// 0..255 channels the mix carries (3 beeper + one AY, 4 with a Covox, 5 with
+// the TurboSound pair, 6 with both).
+int ScaleLevel(int source, int middle, int channels)
 {
+	const float scale = 32767.0f / (255.0f * static_cast<float>(channels));
 	const float mixed = static_cast<float>(source) + static_cast<float>(middle) * kMixCoeffMiddle;
 	// Math.round(float) is floor(x + 0.5), then the short clamp.
-	const int value = static_cast<int>(std::floor(mixed * kScaleFactor5 + 0.5f));
+	const int value = static_cast<int>(std::floor(mixed * scale + 0.5f));
 	return value > 32767 ? 32767 : value;
 }
 
@@ -244,11 +247,11 @@ void TurboSound::Reset()
 
 int TurboSound::ReadIo(u16 port) const
 {
-	// TurboSoundNedoPc.readIo: an even port with bit 15 set reads the selected
-	// chip's register.
+	// TurboSoundNedoPc.readIo / Zx128Ay8910.readIo: an even port with bit 15
+	// set reads the selected chip's register.
 	if((port & 2) == 0 && (port & 0x8000) == 0x8000)
 	{
-		return (selected_ == 0 ? chip0_ : chip1_).ReadData();
+		return Selected().ReadData();
 	}
 	return -1;
 }
@@ -257,17 +260,22 @@ void TurboSound::WriteIo(u16 port, u8 value)
 {
 	// TurboSoundNedoPc.writeIo: 0xC000-range even ports select the chip (0xFF
 	// chip 0, 0xFE chip 1) and latch the register address; 0x8000-range even
-	// ports write the selected chip's data register.
+	// ports write the selected chip's data register. Without the pair there is
+	// one AY (Zx128Ay8910): the same ports, and the value is just the register
+	// number, so a program that writes 0xFF latches register 15.
 	if((port & 2) != 0) return;
 	if((port & 0xC000) == 0xC000)
 	{
-		if(value == 0xFF) selected_ = 0;
-		else if(value == 0xFE) selected_ = 1;
-		(selected_ == 0 ? chip0_ : chip1_).WriteAddress(value);
+		if(turbo_sound_)
+		{
+			if(value == 0xFF) selected_ = 0;
+			else if(value == 0xFE) selected_ = 1;
+		}
+		Selected().WriteAddress(value);
 	}
 	else if((port & 0xC000) == 0x8000)
 	{
-		(selected_ == 0 ? chip0_ : chip1_).WriteData(value);
+		Selected().WriteData(value);
 	}
 }
 
@@ -277,6 +285,7 @@ void TurboSound::PostStep(int spent, u8* channels)
 	channels[kChannelAyA] = kSoundLevels[chip0_.LevelA()];
 	channels[kChannelAyB] = kSoundLevels[chip0_.LevelB()];
 	channels[kChannelAyC] = kSoundLevels[chip0_.LevelC()];
+	if(!turbo_sound_) return;
 
 	chip1_.Step(spent);
 	channels[kChannelTsA] = kSoundLevels[chip1_.LevelA()];
@@ -287,6 +296,16 @@ void TurboSound::PostStep(int spent, u8* channels)
 // ---------------------------------------------------------------------------
 // Sound
 // ---------------------------------------------------------------------------
+
+void Sound::Configure(bool covox, bool turbo_sound)
+{
+	// Beeper's constructor: the two presence flags pick the mixer pair, and
+	// the pair of AY chips (or the single AY) is fitted accordingly.
+	covox_present_ = covox;
+	turbo_sound_.Configure(turbo_sound);
+	mixer_ = covox ? (turbo_sound ? Mixer::kBeeperAyTurboSoundCovox : Mixer::kBeeperAyCovox)
+		: (turbo_sound ? Mixer::kBeeperAyTurboSound : Mixer::kBeeperAy);
+}
 
 void Sound::Reset()
 {
@@ -317,12 +336,47 @@ void Sound::PostStep(int spent)
 
 void Sound::Mix(int& left, int& right) const
 {
-	// MixerUtilsABC.mixLeft_TS / mixRight_TS: one AY chip (AY) and the
-	// TurboSound pair's second chip (TS).
-	const int middle =
-		channels_[kChannelBeeper] + channels_[kChannelAyB] + channels_[kChannelTsB];
-	left = ScaleLevel(channels_[kChannelTsA] + channels_[kChannelAyA], middle);
-	right = ScaleLevel(channels_[kChannelAyC] + channels_[kChannelTsC], middle);
+	// MixerUtilsABC: four function pairs, one per combination of the Covox and
+	// the TurboSound pair. The Covox joins the middle; the pair adds one chip
+	// to each side; the divisor is the number of 0..255 channels in the mix.
+	switch(mixer_)
+	{
+	case Mixer::kBeeperAy:
+	{
+		// mixLeft/mixRight (scaleLeft3): beeper + one AY.
+		const int middle = channels_[kChannelBeeper] + channels_[kChannelAyB];
+		left = ScaleLevel(channels_[kChannelAyA], middle, 3);
+		right = ScaleLevel(channels_[kChannelAyC], middle, 3);
+		break;
+	}
+	case Mixer::kBeeperAyCovox:
+	{
+		// mixLeft_CVX (scaleLeft4).
+		const int middle = channels_[kChannelCovox] + channels_[kChannelBeeper]
+			+ channels_[kChannelAyB];
+		left = ScaleLevel(channels_[kChannelAyA], middle, 4);
+		right = ScaleLevel(channels_[kChannelAyC], middle, 4);
+		break;
+	}
+	case Mixer::kBeeperAyTurboSound:
+	{
+		// mixLeft_TS (scaleLeft5): one AY chip (AY) and the pair's second (TS).
+		const int middle =
+			channels_[kChannelBeeper] + channels_[kChannelAyB] + channels_[kChannelTsB];
+		left = ScaleLevel(channels_[kChannelTsA] + channels_[kChannelAyA], middle, 5);
+		right = ScaleLevel(channels_[kChannelAyC] + channels_[kChannelTsC], middle, 5);
+		break;
+	}
+	case Mixer::kBeeperAyTurboSoundCovox:
+	{
+		// mixLeft_TS_CVX (scaleLeft6).
+		const int middle = channels_[kChannelCovox] + channels_[kChannelBeeper]
+			+ channels_[kChannelAyB] + channels_[kChannelTsB];
+		left = ScaleLevel(channels_[kChannelTsA] + channels_[kChannelAyA], middle, 6);
+		right = ScaleLevel(channels_[kChannelAyC] + channels_[kChannelTsC], middle, 6);
+		break;
+	}
+	}
 }
 
 void Sound::EndStep(int spent)

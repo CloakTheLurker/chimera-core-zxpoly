@@ -41,6 +41,7 @@ enum : u16
 	kPort7FFD = 0x7FFD,         // paging, screen, ROM, lock
 	kPort3D00 = 0x3D00,         // the platform's board port: video mode, mapped CPU, wait, reset
 	kPortFe = 0x00FE,           // border, beeper, tape
+	kPortCovox = 0x00FB,        // Covox FB's level, when one is fitted
 	kPortKempston = 0x001F,     // joystick
 	kPortKempstonMouse25 = 0xFADF,
 	kPortKempstonMouseX = 0xFBDF,

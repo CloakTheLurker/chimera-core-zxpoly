@@ -2,8 +2,9 @@
  *
  * Milestone 6: the board, the CPU, the picture, the sound, the input and the
  * `.zxp` snapshots are real. What the adapter promises is the shape of the
- * machine (one frame per call, a fixed 640x512 picture, 960 stereo pairs per
- * frame at 46,875 Hz, the 512K as memory) and that a loaded snapshot runs.
+ * machine (one frame per call, a picture of up to 640x512 whose size the border
+ * setting chooses, 960 stereo pairs per frame at 46,875 Hz, the 512K as memory)
+ * and that a loaded snapshot runs.
  */
 #pragma once
 
@@ -17,13 +18,15 @@ namespace wbxcore
 class Machine
 {
 public:
-	// The package declares these three, and GetVideoWidth/Height and
-	// GetAudioSampleCount report them: the paper (512x384) sits in the full
-	// border; a frame is 71,680 T-states at 3.5 MHz, 20.48 ms. The sound is 960
-	// stereo pairs over that frame, so the rate the pairs are sampled at is
-	// 46,875 Hz - see kAudioRate; the engine resamples that for playback.
-	static constexpr int kVideoWidth = 640;
-	static constexpr int kVideoHeight = 512;
+	// The largest picture: the paper (512x384) with the full border, 64 pixels
+	// on each side. The declared size is the room the engine and the window
+	// keep; GetVideoWidth/GetVideoHeight answer the picture the border setting
+	// asks for (640x512 full, 544x416 short, 512x384 none). A frame is 71,680
+	// T-states at 3.5 MHz, 20.48 ms. The sound is 960 stereo pairs over that
+	// frame, so the rate the pairs are sampled at is 46,875 Hz - see
+	// kAudioRate; the engine resamples that for playback.
+	static constexpr int kMaxVideoWidth = 640;
+	static constexpr int kMaxVideoHeight = 512;
 	static constexpr int kAudioPairsPerFrame = zxpoly::kSamplesPerFrame;
 	/** The rate the pairs are sampled at: 960 pairs over a frame of 71,680
 	 * T-states at 3.5 MHz is 46,875 Hz exactly. Declaring 48,000 made the
@@ -40,12 +43,20 @@ public:
 	// so a frontend reset can load the game again without touching the file.
 	static constexpr int kMaxSnapshotBytes = 640 * 1024;
 
-	Machine();
+	Machine(bool covox = false, bool turbo_sound = false,
+		zxpoly::BorderWidth border = zxpoly::BorderWidth::kFull);
 
 	void Reset();
 	void FrameAdvance();
 	void ApplyMask(std::uint64_t mask);
 	void SetButton(int index, bool held);
+
+	/** The picture the border setting asks for, which the engine's
+	 * GetVideoWidth/GetVideoHeight exports report. */
+	int VideoWidth() const { return board_.video().PictureWidth(); }
+	int VideoHeight() const { return board_.video().PictureHeight(); }
+	bool CovoxPresent() const { return board_.sound().CovoxPresent(); }
+	bool TurboSoundPresent() const { return board_.sound().turbo_sound().TurboSoundPresent(); }
 
 	/** Loads a game file: a .zxp snapshot. Returns false when the file cannot
 	 * be read or is not one, in which case the machine keeps running. A loaded
@@ -74,7 +85,7 @@ private:
 	void Paint();
 
 	zxpoly::Board board_;
-	std::uint32_t video_[kVideoWidth * kVideoHeight];  // BGRA, the engine's format
+	std::uint32_t video_[kMaxVideoWidth * kMaxVideoHeight];  // BGRA, the engine's format
 	std::uint8_t snapshot_[kMaxSnapshotBytes];         // the loaded .zxp, if any
 	int snapshot_size_ = 0;
 	std::uint64_t frames_;

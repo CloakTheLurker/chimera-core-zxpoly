@@ -3,6 +3,15 @@
     "slot.program.title": "ZX-Poly-tallennus",
     "slot.program.help": "Käynnistettävä ZX-Poly-tallennus: ydin lataa sen ja ajaa alustan pelejä kuvalla, äänellä ja syötteellä.",
     "firmware.rom.display": "ZX Spectrum -ROM",
-    "firmware.rom.description": "Koneen oma 16K ROM. ZX-Poly on Spectrum 128 lisäprosessoreilla, joten sen pelit kutsuvat ROMin rutiineja: ATW2 käyttää sen LDIR;RET-käskyä ja keskeytyskäsittelijää. Se on Amstradin, ja projekti toimittaa sen."
+    "firmware.rom.description": "Koneen oma 16K ROM. ZX-Poly on Spectrum 128 lisäprosessoreilla, joten sen pelit kutsuvat ROMin rutiineja: ATW2 käyttää sen LDIR;RET-käskyä ja keskeytyskäsittelijää. Se on Amstradin, ja projekti toimittaa sen.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Covox FB -äänikortti portissa 0xFB. Oletuksena pois, kuten referenssissä.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Kaksi AY-3-8910-piiriä (TurboSound NedoPC) yhden AY:n sijaan, kuudelle äänikanavalle. Oletuksena pois, kuten referenssissä.",
+    "setting.border.display": "Reunan leveys",
+    "setting.border.description": "Kuinka paljon reunaa kuva näyttää: täysi on 640x512, lyhyt 544x416 ja ei mitään on vain paperi, 512x384.",
+    "setting.border.option.full": "Täysi",
+    "setting.border.option.short": "Lyhyt",
+    "setting.border.option.none": "Ei mitään"
   }
 }

@@ -30,30 +30,45 @@
 namespace zxpoly
 {
 
+// The reference's BorderWidth (VideoController's display setting): FULL shows
+// the border, SHORT 16 pixels of it on each side, NONE the paper alone. The full
+// picture here is the owner's 640x512 window - 64 pixels of border each side, a
+// crop of the reference's own 768x608 - which is what this core has always
+// reported; short (544x416) and none (512x384) are the reference's sizes.
+enum class BorderWidth
+{
+	kFull,
+	kShort,
+	kNone,
+};
+
 class Video
 {
 public:
 	static constexpr int kPaperWidth = 512;    // 256 ZX pixels, doubled
 	static constexpr int kPaperHeight = 384;   // 192 ZX lines, doubled
-	static constexpr int kPictureWidth = 640;
-	static constexpr int kPictureHeight = 512;
+
+	// The largest picture (full) is the size of the buffer the machine keeps;
+	// short and none compose a smaller picture into its start.
+	static constexpr int kMaxPictureWidth = 640;
+	static constexpr int kMaxPictureHeight = 512;
 
 	static constexpr int kRasterTacts = 224;   // T-states per raster line
 	static constexpr int kRasterLines = 320;   // raster lines per frame
-	static constexpr int kPaperX = (kPictureWidth - kPaperWidth) / 2;    // 64
-	static constexpr int kPaperY = (kPictureHeight - kPaperHeight) / 2;  // 64
-	// The visible window: 640-512 = 128 pixels of border, 64 per side, at 4
-	// pixels per T-state (16 T-states) and 2 rows per raster line (32 lines).
-	static constexpr int kBorderTacts = 16;
-	static constexpr int kBorderLines = 32;
 	// The paper starts at T-state 68 of a line and raster line 80 (the Pentagon
 	// profile's 16 hblank + 16 hsync + 36 left border, and 16 vsync + 64 top).
 	static constexpr int kPaperFirstTact = 68;
 	static constexpr int kPaperFirstLine = 80;
-	static constexpr int kFirstBorderTact = kPaperFirstTact - kBorderTacts;    // 52
-	static constexpr int kFirstBorderLine = kPaperFirstLine - kBorderLines;    // 48
 
 	Video();
+
+	/** The window the picture is composed through: a display setting, not part
+	 * of the machine's state (the raster and the paper are always whole). */
+	void SetBorderWidth(BorderWidth width) { border_width_ = width; }
+	BorderWidth GetBorderWidth() const { return border_width_; }
+
+	int PictureWidth() const { return CropOf(border_width_).width; }
+	int PictureHeight() const { return CropOf(border_width_).height; }
 
 	/** Power on / reset: black border, no latch, mode 0. */
 	void Reset();
@@ -89,7 +104,8 @@ public:
 	void RenderPaper(const u8* ram, const int* vram_offset, bool flash);
 
 	/** The 640x512 picture, as the palette's ARGB words written little-endian
-	 * (the bytes come out B,G,R,A, which is what the engine wants). */
+	 * (the bytes come out B,G,R,A, which is what the engine wants). Composes
+	 * the current BorderWidth's window into the start of the buffer. */
 	void Compose(u32* out) const;
 
 	const u32* Paper() const { return paper_; }
@@ -97,6 +113,20 @@ public:
 	u8 PortFe() const { return port_fe_; }
 
 private:
+	// A window into the raster: the picture's size, where the paper's top-left
+	// corner lands in it, and the raster tact/line of the window's top-left.
+	struct Crop
+	{
+		int width;
+		int height;
+		int paper_x;
+		int paper_y;
+		int first_tact;
+		int first_line;
+	};
+
+	static Crop CropOf(BorderWidth width);
+
 	u32 BorderRgb() const;
 
 	int step_start_ = -1;        // the frame counter at preStep
@@ -105,6 +135,7 @@ private:
 	u32 io_border_rgb_ = 0;      // the colour the write latched
 	u8 port_fe_ = 0;
 	int mode_ = kVideoZx48Cpu0;
+	BorderWidth border_width_ = BorderWidth::kFull;
 
 	u32 paper_[kPaperWidth * kPaperHeight] = {};
 	u32 border_[kRasterTacts * kRasterLines] = {};

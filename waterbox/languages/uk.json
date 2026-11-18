@@ -3,6 +3,15 @@
     "slot.program.title": "Знімок ZX-Poly",
     "slot.program.help": "Знімок ZX-Poly для запуску: ядро завантажує його і виконує ігри платформи з зображенням, звуком і вводом.",
     "firmware.rom.display": "ROM ZX Spectrum",
-    "firmware.rom.description": "Власний 16K ROM машини. ZX-Poly — це Spectrum 128 з додатковими CPU, тому його ігри викликають процедури ROM: ATW2 використовує LDIR;RET і обробник переривань. Він належить Amstrad, його надає проєкт."
+    "firmware.rom.description": "Власний 16K ROM машини. ZX-Poly — це Spectrum 128 з додатковими CPU, тому його ігри викликають процедури ROM: ATW2 використовує LDIR;RET і обробник переривань. Він належить Amstrad, його надає проєкт.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Звукова карта Covox FB на порту 0xFB. Типово вимкнена, як у еталоні.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Два чипи AY-3-8910 (TurboSound NedoPC) замість одного AY, для шести звукових каналів. Типово вимкнений, як у еталоні.",
+    "setting.border.display": "Ширина рамки",
+    "setting.border.description": "Скільки рамки показує зображення: повна — 640x512, коротка — 544x416, без рамки — лише папір, 512x384.",
+    "setting.border.option.full": "Повна",
+    "setting.border.option.short": "Коротка",
+    "setting.border.option.none": "Немає"
   }
 }

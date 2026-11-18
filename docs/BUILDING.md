@@ -86,11 +86,21 @@ licences and the language tables.
 
 The gate's legs are a plain boot, an input window, a `.zxp` game file built by
 the gate itself (so the leg runs in a checkout without the games), a mounted file
-that is not a snapshot (which must be refused, with a reason), a savestate taken
-halfway and resumed, and a check that the picture follows the frame. Where a game
-file is present the gate adds a game savestate leg, with a button held across the
-save. `guest-legs.sh <frames> --game ROMs/flyshark.zxp` runs a real edition
-through the host driver's mounts, the same way the engine mounts one.
+that is not a snapshot (which must be refused, with a reason), the project's
+settings (a Covox, the TurboSound pair, and each border width, with the size the
+picture must then report), a savestate taken halfway and resumed, and a check
+that the picture follows the frame. Where a game file is present the gate adds a
+game savestate leg, with a button held across the save.
+`guest-legs.sh <frames> --game ROMs/flyshark.zxp` runs a real edition through the
+host driver's mounts, the same way the engine mounts one.
+
+The machine's fit and display are settings, read by the guest's Init from the
+engine's mounted `settings` file and by `run-native`'s flags: `covox`, `turboSound`
+(both off by default, as in the reference) and `border` (`full`, `short`,
+`none`). The guest reports the picture's size through `GetVideoWidth`/
+`GetVideoHeight`, and both harnesses print `video=WxH covox=0/1 ts=0/1` so the
+settings can be compared; `run-wbx --settings-json FILE` feeds the guest the same
+JSON the engine would.
 
 `tools/wsl/build-all.sh` runs all of that in order, and builds the miniBox
 guest toolchain first if it is not there (the first run fetches GCC, about

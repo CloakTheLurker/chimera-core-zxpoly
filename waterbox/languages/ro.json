@@ -3,6 +3,15 @@
     "slot.program.title": "Instantaneu ZX-Poly",
     "slot.program.help": "Instantaneul ZX-Poly de pornit: nucleul îl încarcă și rulează jocurile platformei, cu imagine, sunet și intrare.",
     "firmware.rom.display": "ROM ZX Spectrum",
-    "firmware.rom.description": "ROM-ul propriu de 16K al mașinii. ZX-Poly este un Spectrum 128 cu CPU-uri suplimentare, așa că jocurile sale apelează rutinele ROM-ului: ATW2 folosește LDIR;RET și rutina de întrerupere. Este al Amstrad, proiectul îl furnizează."
+    "firmware.rom.description": "ROM-ul propriu de 16K al mașinii. ZX-Poly este un Spectrum 128 cu CPU-uri suplimentare, așa că jocurile sale apelează rutinele ROM-ului: ATW2 folosește LDIR;RET și rutina de întrerupere. Este al Amstrad, proiectul îl furnizează.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "O placă de sunet Covox FB pe portul 0xFB. Dezactivată implicit, ca în referință.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Două cipuri AY-3-8910 (TurboSound NedoPC) în locul unui singur AY, pentru șase canale de sunet. Dezactivat implicit, ca în referință.",
+    "setting.border.display": "Lățimea chenarului",
+    "setting.border.description": "Cât chenar arată imaginea: complet este 640x512, scurt 544x416 și niciunul doar hârtia, 512x384.",
+    "setting.border.option.full": "Complet",
+    "setting.border.option.short": "Scurt",
+    "setting.border.option.none": "Niciunul"
   }
 }

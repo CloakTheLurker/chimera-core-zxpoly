@@ -3,6 +3,15 @@
     "slot.program.title": "ZX-Poly 快照",
     "slot.program.help": "要啟動的 ZX-Poly 快照：核心載入它並執行平台遊戲，帶畫面、聲音和輸入。",
     "firmware.rom.display": "ZX Spectrum ROM",
-    "firmware.rom.description": "機器自身的 16K ROM。ZX-Poly 是帶附加 CPU 的 Spectrum 128，因此它的遊戲會呼叫 ROM 的常式：ATW2 用到其中的 LDIR;RET 和中斷處理。它屬於 Amstrad，由專案提供。"
+    "firmware.rom.description": "機器自身的 16K ROM。ZX-Poly 是帶附加 CPU 的 Spectrum 128，因此它的遊戲會呼叫 ROM 的常式：ATW2 用到其中的 LDIR;RET 和中斷處理。它屬於 Amstrad，由專案提供。",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "連接埠 0xFB 上的 Covox FB 音效卡。與參考實作一樣，預設關閉。",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "以兩個 AY-3-8910 晶片（TurboSound NedoPC）取代單一 AY，提供六個聲音通道。與參考實作一樣，預設關閉。",
+    "setting.border.display": "邊框寬度",
+    "setting.border.description": "影像顯示多少邊框：完整為 640x512，簡短為 544x416，無邊框則只有畫面，512x384。",
+    "setting.border.option.full": "完整",
+    "setting.border.option.short": "簡短",
+    "setting.border.option.none": "無"
   }
 }

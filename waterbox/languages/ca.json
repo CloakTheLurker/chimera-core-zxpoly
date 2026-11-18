@@ -3,6 +3,15 @@
     "slot.program.title": "Instantània de ZX-Poly",
     "slot.program.help": "La instantània de ZX-Poly que s'ha d'iniciar: el nucli la carrega i executa els jocs de la plataforma, amb imatge, so i entrada.",
     "firmware.rom.display": "ROM de l'ZX Spectrum",
-    "firmware.rom.description": "La ROM de 16K de la màquina. ZX-Poly és un Spectrum 128 amb CPU addicionals, així que els seus jocs criden les rutines de la ROM: ATW2 en fa servir el LDIR;RET i el gestor d'interrupcions. És d'Amstrad i la proporciona el projecte."
+    "firmware.rom.description": "La ROM de 16K de la màquina. ZX-Poly és un Spectrum 128 amb CPU addicionals, així que els seus jocs criden les rutines de la ROM: ATW2 en fa servir el LDIR;RET i el gestor d'interrupcions. És d'Amstrad i la proporciona el projecte.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Una targeta de so Covox FB al port 0xFB. Desactivada per defecte, com a la referència.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Dos xips AY-3-8910 (TurboSound NedoPC) en lloc de l'AY únic, per a sis canals de so. Desactivat per defecte, com a la referència.",
+    "setting.border.display": "Amplada de la vora",
+    "setting.border.description": "Quanta vora mostra la imatge: completa és 640x512, curta 544x416 i cap és només el paper, 512x384.",
+    "setting.border.option.full": "Completa",
+    "setting.border.option.short": "Curta",
+    "setting.border.option.none": "Cap"
   }
 }

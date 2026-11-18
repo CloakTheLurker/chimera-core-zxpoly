@@ -277,6 +277,12 @@ public:
 	Sound& sound() { return sound_; }
 	const Sound& sound() const { return sound_; }
 
+	/** The board's fit and display, from the project's settings: a Covox at
+	 * port 0xFB, the TurboSound pair (else the single ZX-128 AY), and the width
+	 * of the picture's border. Not part of the machine's state, so it is set
+	 * before PowerOn and survives a Reset. */
+	void Configure(bool covox, bool turbo_sound, BorderWidth border);
+
 	/** The paper from the modules' current screen pages. RunFrame does this at
 	 * the frame's end; a caller that changes the video mode afterwards (the
 	 * differential harness) renders it again here. */

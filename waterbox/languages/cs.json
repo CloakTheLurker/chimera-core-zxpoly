@@ -3,6 +3,15 @@
     "slot.program.title": "Snímek ZX-Poly",
     "slot.program.help": "Snímek ZX-Poly ke spuštění: jádro jej načte a spustí hry platformy, s obrazem, zvukem a vstupem.",
     "firmware.rom.display": "ROM ZX Spectra",
-    "firmware.rom.description": "Vlastní 16K ROM stroje. ZX-Poly je Spectrum 128 s dalšími CPU, takže jeho hry volají rutiny ROM: ATW2 používá její LDIR;RET a obsluhu přerušení. Je Amstrad, dodává ho projekt."
+    "firmware.rom.description": "Vlastní 16K ROM stroje. ZX-Poly je Spectrum 128 s dalšími CPU, takže jeho hry volají rutiny ROM: ATW2 používá její LDIR;RET a obsluhu přerušení. Je Amstrad, dodává ho projekt.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Zvuková karta Covox FB na portu 0xFB. Ve výchozím nastavení vypnuto, jako v referenci.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Dva čipy AY-3-8910 (TurboSound NedoPC) místo jednoho AY, pro šest zvukových kanálů. Ve výchozím nastavení vypnuto, jako v referenci.",
+    "setting.border.display": "Šířka rámečku",
+    "setting.border.description": "Kolik rámečku obrázek ukazuje: plný je 640x512, krátký 544x416 a žádný je jen papír, 512x384.",
+    "setting.border.option.full": "Plný",
+    "setting.border.option.short": "Krátký",
+    "setting.border.option.none": "Žádný"
   }
 }

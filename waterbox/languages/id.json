@@ -3,6 +3,15 @@
     "slot.program.title": "Cuplikan ZX-Poly",
     "slot.program.help": "Cuplikan ZX-Poly yang akan dijalankan: inti memuatnya dan menjalankan game platform, dengan gambar, suara, dan masukan.",
     "firmware.rom.display": "ROM ZX Spectrum",
-    "firmware.rom.description": "ROM 16K milik mesin. ZX-Poly adalah Spectrum 128 dengan CPU tambahan, jadi game-nya memanggil rutinitas ROM: ATW2 memakai LDIR;RET dan penanganan interupsinya. Milik Amstrad, proyek yang menyediakannya."
+    "firmware.rom.description": "ROM 16K milik mesin. ZX-Poly adalah Spectrum 128 dengan CPU tambahan, jadi game-nya memanggil rutinitas ROM: ATW2 memakai LDIR;RET dan penanganan interupsinya. Milik Amstrad, proyek yang menyediakannya.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Kartu suara Covox FB pada port 0xFB. Nonaktif secara bawaan, seperti pada referensi.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Dua chip AY-3-8910 (TurboSound NedoPC) sebagai ganti satu AY, untuk enam kanal suara. Nonaktif secara bawaan, seperti pada referensi.",
+    "setting.border.display": "Lebar bingkai",
+    "setting.border.description": "Seberapa banyak bingkai yang ditampilkan gambar: penuh 640x512, pendek 544x416 dan tanpa bingkai hanya kertas, 512x384.",
+    "setting.border.option.full": "Penuh",
+    "setting.border.option.short": "Pendek",
+    "setting.border.option.none": "Tanpa"
   }
 }

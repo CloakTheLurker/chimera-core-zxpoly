@@ -3,6 +3,15 @@
     "slot.program.title": "ZX-Poly-øyeblikksbilde",
     "slot.program.help": "ZX-Poly-øyeblikksbildet som skal startes: kjernen laster det og kjører plattformens spill med bilde, lyd og inndata.",
     "firmware.rom.display": "ZX Spectrum-ROM",
-    "firmware.rom.description": "Maskinens eget 16K-ROM. ZX-Poly er en Spectrum 128 med ekstra CPU-er, så spillene kaller ROM-ens rutiner: ATW2 bruker dens LDIR;RET og avbruddsrutine. Den tilhører Amstrad, og prosjektet leverer den."
+    "firmware.rom.description": "Maskinens eget 16K-ROM. ZX-Poly er en Spectrum 128 med ekstra CPU-er, så spillene kaller ROM-ens rutiner: ATW2 bruker dens LDIR;RET og avbruddsrutine. Den tilhører Amstrad, og prosjektet leverer den.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Et Covox FB-lydkort på port 0xFB. Av som standard, som i referansen.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "To AY-3-8910-brikker (TurboSound NedoPC) i stedet for den ene AY-en, for seks lydkanaler. Av som standard, som i referansen.",
+    "setting.border.display": "Kantbredde",
+    "setting.border.description": "Hvor mye kant bildet viser: full er 640x512, kort 544x416 og ingen er bare papiret, 512x384.",
+    "setting.border.option.full": "Full",
+    "setting.border.option.short": "Kort",
+    "setting.border.option.none": "Ingen"
   }
 }

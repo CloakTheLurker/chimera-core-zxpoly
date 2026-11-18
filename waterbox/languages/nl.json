@@ -3,6 +3,15 @@
     "slot.program.title": "ZX-Poly-momentopname",
     "slot.program.help": "De te starten ZX-Poly-momentopname: de kern laadt hem en voert de spellen van het platform uit, met beeld, geluid en invoer.",
     "firmware.rom.display": "ZX Spectrum-ROM",
-    "firmware.rom.description": "De eigen 16K-ROM van de machine. ZX-Poly is een Spectrum 128 met extra CPU's, dus de spellen roepen de routines van de ROM aan: ATW2 gebruikt zijn LDIR;RET en zijn interruptafhandeling. Hij is van Amstrad, het project levert hem."
+    "firmware.rom.description": "De eigen 16K-ROM van de machine. ZX-Poly is een Spectrum 128 met extra CPU's, dus de spellen roepen de routines van de ROM aan: ATW2 gebruikt zijn LDIR;RET en zijn interruptafhandeling. Hij is van Amstrad, het project levert hem.",
+    "setting.covox.display": "Covox",
+    "setting.covox.description": "Een Covox FB-geluidskaart op poort 0xFB. Standaard uit, zoals in de referentie.",
+    "setting.turbo_sound.display": "TurboSound",
+    "setting.turbo_sound.description": "Twee AY-3-8910-chips (TurboSound NedoPC) in plaats van de enkele AY, voor zes geluidskanalen. Standaard uit, zoals in de referentie.",
+    "setting.border.display": "Randbreedte",
+    "setting.border.description": "Hoeveel rand het beeld toont: volledig is 640x512, kort 544x416 en geen is alleen het papier, 512x384.",
+    "setting.border.option.full": "Volledig",
+    "setting.border.option.short": "Kort",
+    "setting.border.option.none": "Geen"
   }
 }
