@@ -85,11 +85,12 @@ licences and the language tables.
     waterbox/build-package.sh -r <chimera>   # dist/zxpoly-<commit>.chimeraCore
 
 The gate's legs are a plain boot, an input window, a `.zxp` game file built by
-the gate itself (so the leg runs in a checkout without the games), a savestate
-taken halfway and resumed, and a check that the picture follows the frame. Where
-a game file is present the gate adds a game savestate leg, with a button held
-across the save. `guest-legs.sh <frames> --game ROMs/flyshark.zxp` runs a real
-edition through the host driver's mounts, the same way the engine mounts one.
+the gate itself (so the leg runs in a checkout without the games), a mounted file
+that is not a snapshot (which must be refused, with a reason), a savestate taken
+halfway and resumed, and a check that the picture follows the frame. Where a game
+file is present the gate adds a game savestate leg, with a button held across the
+save. `guest-legs.sh <frames> --game ROMs/flyshark.zxp` runs a real edition
+through the host driver's mounts, the same way the engine mounts one.
 
 `tools/wsl/build-all.sh` runs all of that in order, and builds the miniBox
 guest toolchain first if it is not there (the first run fetches GCC, about
@@ -106,6 +107,14 @@ The package also declares the `lag.inputWasRead` export, which is how Chimera
 learns that a frame polled nobody: both harnesses print `input=` (the last
 frame) and `lag=` (how many of the frames nobody polled) so the two can be
 compared.
+
+`Init` is the engine's load answer and its rule is exact: called as an `int32_t`,
+it must return 1 to start, and anything else refuses the file (session.cpp). A
+core whose `Init` is a C++ `bool` answers in AL alone and the rest of the
+register is stale, which the engine reads as a refusal. A file the core cannot
+read is refused with a reason: the optional `GetLoadError` export answers a
+sentence the engine shows after the core's name. `run-wbx` applies the same rule,
+so a core that breaks it fails the gate rather than the frontend.
 
 ## The contract tests
 

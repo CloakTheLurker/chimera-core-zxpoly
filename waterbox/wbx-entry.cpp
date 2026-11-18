@@ -7,9 +7,9 @@
 // SetButton the per-button deltas; both write levels through the same Machine
 // path, so the machine sees the same levels whichever the engine uses.
 //
-// Milestone 6: no firmware is mounted (the platform's ROM is built in from
-// milestone 2), and the game file is the project's slot file, a .zxp snapshot
-// the core loads. Without one the machine boots the ROM. The exports are the
+// Milestone 6: the game file is the project's slot file, a .zxp snapshot the
+// core loads. Without one the machine boots the platform's built-in ROM, and a
+// 48K ROM the project supplies as firmware sits over it. The exports are the
 // whole of what this core says to the frontend.
 #include "machine.h"
 #include <cstdio>
@@ -19,6 +19,9 @@
 static wbxcore::Machine* g_machine = 0;
 static int16_t g_audio[wbxcore::Machine::kAudioPairsPerFrame * 2];
 static uint32_t g_audioPairs = 0;
+// Why Init refused the mounted file, if it did: the engine shows this after the
+// core's name in place of "could not load this file".
+static char g_loadError[256];
 
 // The game file the engine mounted: its real name is in "rom.name", each file
 // is mounted under its own name (and "rom" plus a "/name" alias for a direct
@@ -38,13 +41,25 @@ static bool LoadMountedGame(const char* name)
   return g_machine->OpenGameFile("rom");
 }
 
-ECL_EXPORT bool Init(void) {
+// The engine's Init contract (source/engine/source/session.cpp): it calls Init
+// as an int32_t and requires EXACTLY 1 to start; anything else is a refusal, and
+// the frontend then reports "<core> could not load this file". This returned a
+// C++ bool before, which the ABI hands back in AL alone with the rest of RAX
+// left over from the last call - the engine read 0xFF000001 and refused a
+// machine that was already running. A project with no snapshot got "ZX-Poly
+// could not load this file" for that reason. The return type is int32_t so the
+// whole register says 1.
+ECL_EXPORT int32_t Init(void) {
+  g_loadError[0] = 0;
   g_machine = new wbxcore::Machine();
   // A Spectrum ROM the project supplied as firmware, over the built-in test
   // ROM: the platform's games call the ROM's own routines (ATW2 uses its
   // LDIR;RET at 0x33C3 and its interrupt handler at 0x0038).
   g_machine->LoadRomFile("zx48.rom");
-  bool loaded = false;
+  // "rom.name" is written by the engine when it mounts a file in the project's
+  // program slot. Nothing mounted means nothing to load: the machine boots the
+  // ROM, which is the ordinary state of a new project.
+  bool mounted = false;
   char romname[512] = {0};
   FILE* romFile = std::fopen("rom.name", "rb");
   if(romFile)
@@ -52,10 +67,29 @@ ECL_EXPORT bool Init(void) {
     const size_t n = std::fread(romname, 1, sizeof romname - 1, romFile);
     std::fclose(romFile);
     romname[n] = 0;
-    loaded = LoadMountedGame(romname);
+    mounted = romname[0] != 0;
   }
-  if(!loaded) g_machine->Reset();
-  return g_machine != 0;
+  if(mounted && !LoadMountedGame(romname))
+  {
+    // A file was mounted and is not a .zxp this core can read. Refusing says so
+    // better than booting an empty machine, which looks like the game loading
+    // and then doing nothing.
+    std::snprintf(g_loadError, sizeof g_loadError,
+      "the file is not a ZX-Poly snapshot (this core reads .zxp files)");
+    // Nothing of this machine survives the refusal: the answer and the state
+    // agree, so a frontend that starts again gets a fresh one.
+    delete g_machine;
+    g_machine = 0;
+    return 0;
+  }
+  if(!mounted) g_machine->Reset();
+  return 1;
+}
+
+// Optional to the engine: read only after Init refused, and shown after the
+// core's name, so this is the sentence and not the whole message.
+ECL_EXPORT const char* GetLoadError(void) {
+  return g_loadError;
 }
 
 ECL_EXPORT void FrameAdvance(uint64_t buttons) {

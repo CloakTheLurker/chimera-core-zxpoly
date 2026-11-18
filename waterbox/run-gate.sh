@@ -66,9 +66,17 @@ compare() {
   # $1 leg name, $2+ arguments for both harnesses
   _leg=$1
   shift
-  _n=$(native_run "$@")
+  # A harness that fails is a failed leg, not the end of the gate: the reason is
+  # the leg's own report (a core that refuses a file says so on stderr).
+  if ! _n=$(native_run "$@" 2>&1); then
+    bad "$_leg" "the native harness failed: $_n"
+    return 0
+  fi
   # shellcheck disable=SC2046
-  _g=$(guest_run $(guest_args "$@"))
+  if ! _g=$(guest_run $(guest_args "$@") 2>&1); then
+    bad "$_leg" "the guest harness failed: $_g"
+    return 0
+  fi
   _ns=$(field state "$_n")
   _gs=$(field state "$_g")
   _nt=$(field tstates "$_n")
@@ -126,6 +134,24 @@ data += bytes([0, 0, 0, 0])                 # no heap pages
 open(sys.argv[1], "wb").write(bytes(data))
 PY
 compare m0-snapshot --frames 60 --snapshot build/gate-snapshot.zxp
+
+# A mounted file that is not a snapshot must be refused with a reason: Init
+# answers 0 and GetLoadError says what is wrong, which the engine shows after the
+# core's name instead of "could not load this file". Booting an empty machine
+# instead would look like the file loaded and did nothing. The file mounted is a
+# document that is in every checkout.
+echo "gate: a mounted file that is not a snapshot is refused, with a reason"
+if _refused=$("$GUEST_DIR/run-wbx" --frames 1 --game "$ROOT/docs/BUILDING.md" "$GUEST_DIR/core.wbx" 2>&1); then
+  _refused_status=0
+else
+  _refused_status=$?
+fi
+if [ "$_refused_status" -ne 0 ] \
+  && echo "$_refused" | grep -q "refused the file: the file is not a ZX-Poly snapshot"; then
+  ok m0-refuse "a file that is not a .zxp is refused, and the core says why"
+else
+  bad m0-refuse "the refusal was not reported (status $_refused_status: $_refused)"
+fi
 
 # A savestate is the waterbox arena, so the machine must continue from it
 # exactly: the second half of a run resumed from a state taken at the halfway

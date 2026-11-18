@@ -757,3 +757,34 @@ ComandoQuatro 280 and OFCZXPOLY 268. Native and guest agree on both fields (the
 boot: `input=0 lag=60` in each). 25 board tests, three of them new: a program
 that reads 0xFE or 0x1F polled, one that waits in a `JR` loop did not, and the
 frame after starts the answer again.
+
+## 2026-11-18 - Init answers 1: a project with no snapshot
+
+The owner reported "ZX-Poly could not load this file." for a project with no
+snapshot in the program slot. The message is the engine's, and it is shown for
+exactly one reason (session.cpp): `Init` was called as an `int32_t` and did not
+answer exactly 1. This export was declared `bool`, which the ABI returns in AL
+alone, leaving the rest of RAX whatever the last call left there - a probe that
+calls it the engine's way read `0xFF000001` for a machine that had started
+correctly. With a snapshot mounted the same call can happen to answer 1, which is
+why the failure looked like "only when nothing is selected".
+
+- `Init` is `int32_t` and returns 1. Nothing mounted means nothing to load, and
+  the machine boots the ROM, which is the ordinary state of a new project.
+- A mounted file that is not a .zxp is refused: `Init` returns 0 and the new
+  optional `GetLoadError` export answers "the file is not a ZX-Poly snapshot
+  (this core reads .zxp files)". Booting an empty machine instead looked like the
+  file loading and then doing nothing.
+- `run-wbx` now requires exactly 1 and prints the refusal reason, because the
+  engine's rule is exact: "nonzero is fine" is the check that hid this.
+- The gate has a leg for the refusal (a document mounted in the program slot must
+  be refused with that reason). Both halves were broken once and seen to fail:
+  returning 1 after a failed load turned `m0-refuse` red, and putting the `bool`
+  back made every parity leg red with "Init answered -16777215, not 1".
+
+Verified through the engine and in the 1.0.0 bundle. `chimera-run` on a project
+with no file printed "ZX-Poly could not load this file." before and runs 3 frames
+after; the 1.0.0 bundle, given the same project and the pre-fix guest, showed the
+same message and with the fix dumped 5 frames. A project whose program slot holds
+a file that is not a snapshot now says "ZX-Poly: the file is not a ZX-Poly
+snapshot (this core reads .zxp files)".
