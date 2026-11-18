@@ -589,6 +589,7 @@ void Board::TraceIteration()
 
 void Board::RunFrame()
 {
+	input_read_ = false;
 	while(frame_counter_ < kFrameTStates) Iterate(false);
 
 	// The tick: the frame counter starts again and the interrupt is delivered
@@ -783,6 +784,15 @@ u8 Board::ReadBusIo(int module, u16 port)
 		result = result < 0 ? data : (result | data);
 	}
 	result = result < 0 ? 0xFF : (result & 0xFF);
+	// The frontend's lag frames: a frame in which nothing polled the player. In
+	// ZX-Poly mode the keyboard answers only at low byte 0xFE
+	// (KeyboardKempstonAndTapeIn.readIo) and the Kempston joystick at 0x1F, so a
+	// read of either is a poll; a read through the mapped-CPU window above is
+	// memory and never reaches here.
+	if((port & 0xFF) == (kPortFe & 0xFF) || (port & 0xFF) == (kPortKempston & 0xFF))
+	{
+		input_read_ = true;
+	}
 	if(port_trace_on_) RecordPort(module, port, static_cast<u8>(result), false);
 	return static_cast<u8>(result);
 }

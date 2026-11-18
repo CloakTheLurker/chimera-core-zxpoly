@@ -73,10 +73,12 @@ compare() {
   _gs=$(field state "$_g")
   _nt=$(field tstates "$_n")
   _gt=$(field tstates "$_g")
-  echo "gate leg $_leg: native tstates=$_nt state=$_ns"
-  echo "gate leg $_leg: guest  tstates=$_gt state=$_gs"
-  if [ "$_ns" = "$_gs" ] && [ "$_nt" = "$_gt" ] && [ -n "$_ns" ]; then
-    ok "$_leg" "the machine's picture, sound and T-states are the same in both flavors"
+  _ni=$(field input "$_n")
+  _gi=$(field input "$_g")
+  echo "gate leg $_leg: native tstates=$_nt state=$_ns input=$_ni"
+  echo "gate leg $_leg: guest  tstates=$_gt state=$_gs input=$_gi"
+  if [ "$_ns" = "$_gs" ] && [ "$_nt" = "$_gt" ] && [ "$_ni" = "$_gi" ] && [ -n "$_ns" ]; then
+    ok "$_leg" "the machine's picture, sound, T-states and input polling are the same in both flavors"
   else
     bad "$_leg" "native and guest disagree ($_n / $_g)"
   fi

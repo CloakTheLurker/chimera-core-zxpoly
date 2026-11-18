@@ -202,6 +202,7 @@ int main(int argc, char **argv) {
   int_fn GetVideoWidth = (int_fn)proc(h, "GetVideoWidth");
   int_fn GetVideoHeight = (int_fn)proc(h, "GetVideoHeight");
   tstates_fn GetTStates = (tstates_fn)proc(h, "GetTStates");
+  int_fn InputWasRead = (int_fn)proc(h, "InputWasRead");
 
   const int32_t width = GetVideoWidth();
   const int32_t height = GetVideoHeight();
@@ -213,10 +214,12 @@ int main(int argc, char **argv) {
   const uint64_t seed = 14695981039346656037ULL;
   uint64_t bhash = seeded ? seed_bhash : seed;
   uint64_t mhash = seeded ? seed_mhash : seed;
+  int lag_frames = 0;   /* frames the machine did not poll the player in */
   for(int i = 0; i < frames; i++) {
     const bool held = input_from >= 0 && i >= input_from && (input_to < 0 || i < input_to);
     FrameAdvance(held ? input_mask : 0);
     die_if_dead(h, "in FrameAdvance");
+    if(!InputWasRead()) lag_frames++;
     const uint32_t *bgra = GetVideoBgra();
     if(!bgra) { fprintf(stderr, "run-wbx: GetVideoBgra returned null\n"); return 1; }
     bhash = fnv1a(bgra, (size_t)width * (size_t)height * 4, bhash);
@@ -243,8 +246,9 @@ int main(int argc, char **argv) {
   state = mix_hash(state, mhash);
   state = mix_hash(state, tstates);
   state = mix_hash(state, (uint64_t)frames);
-  printf("run-wbx frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx\n",
+  printf("run-wbx frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx input=%d lag=%d\n",
     frames, (unsigned long long)tstates, (unsigned long long)bhash,
-    (unsigned long long)mhash, (unsigned long long)state);
+    (unsigned long long)mhash, (unsigned long long)state,
+    InputWasRead() ? 1 : 0, lag_frames);
   return 0;
 }

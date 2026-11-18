@@ -102,6 +102,11 @@ does that, and `mb-sync.sh` re-runs it after a miniBox update.
 (never the build date: one commit is one package) and marks a tree with
 uncommitted or untracked files `-dirty`.
 
+The package also declares the `lag.inputWasRead` export, which is how Chimera
+learns that a frame polled nobody: both harnesses print `input=` (the last
+frame) and `lag=` (how many of the frames nobody polled) so the two can be
+compared.
+
 ## The contract tests
 
 Chimera's own tests read a package without running it:

@@ -727,3 +727,33 @@ Measured after the change:
 - ATW2 with the 48K ROM at 300 frames: the picture is the reference's and 108 RAM
   bytes differ - the same number before this change, so that is the earlier,
   separate difference and not this one.
+
+## 2026-11-18 - lag frames: the frame nobody polled
+
+Chimera marks a frame as a lag frame when the core's `lag.inputWasRead` export
+answers 0 after it - "a frame nobody polled", as its core contract puts it. This
+port exported `InputWasRead` as a constant 0, so every frame of every game was a
+lag frame in the frontend, and TAStudio's lag column and "skip lag frames" had
+nothing to work with.
+
+- `Board::ReadBusIo` sets the flag when a read reaches the player: the keyboard
+  port (low byte 0xFE, the only address the keyboard answers at in ZX-Poly mode)
+  or the Kempston joystick (0x1F). A read through the mapped-CPU window is memory
+  and does not count. `Board::RunFrame` clears the flag before the frame runs, so
+  the answer covers one frame together with its interrupt.
+- `Machine::InputWasRead` reports it, the guest export answers from the machine,
+  and the package declares it the way a core must:
+  `"lag": { "inputWasRead": "InputWasRead" }` in `waterbox.config`.
+- Both harnesses print `input=<the last frame>` and `lag=<frames nobody polled>`,
+  and the gate now requires native and guest to agree on `input` as well as the
+  state and the T-states.
+
+Measured over 300 frames. With the 48K ROM, Alien8 has 1 lag frame: the ROM's
+interrupt handler polls the keyboard every frame, so the game is never waiting on
+a frame nobody polled. With the built-in test ROM - the machine's own behaviour,
+not a constant - the boot is 300 of 300 lag (it scans keys only after its own
+start-up), Alien8 300, SummerSanta2022 300, buratino 300, flyshark 289,
+ComandoQuatro 280 and OFCZXPOLY 268. Native and guest agree on both fields (the
+boot: `input=0 lag=60` in each). 25 board tests, three of them new: a program
+that reads 0xFE or 0x1F polled, one that waits in a `JR` loop did not, and the
+frame after starts the answer again.

@@ -58,7 +58,10 @@ public:
 	bool LoadRomFile(const char* path);
 
 	std::uint64_t TStates() const;
-
+	/** Whether the frame that just ran polled the player (see Board::InputRead).
+	 * The engine asks this after a frame and marks the frame a lag frame when
+	 * the answer is 0, so a game that never looks at its keys shows them. */
+	bool InputWasRead() const { return board_.InputRead(); }
 	std::uint8_t* Ram() { return board_.Ram(); }
 	std::uint32_t* Video() { return video_; }
 	zxpoly::Board& Board() { return board_; }

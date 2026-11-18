@@ -70,7 +70,6 @@ int main(int argc, char** argv)
 	long long trace_t_from = -1;
 	long long trace_t_to = -1;
 	int trace_from = -1;
-
 	for(int i = 1; i < argc; ++i)
 	{
 		if(std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = std::atoi(argv[++i]);
@@ -206,6 +205,7 @@ int main(int argc, char** argv)
 	const std::uint64_t seed = 14695981039346656037ull;
 	std::uint64_t bhash = seed;
 	std::uint64_t mhash = seed;
+	int lag_frames = 0;   // frames nobody polled the player in
 
 	if(iterations >= 0)
 	{
@@ -248,6 +248,8 @@ int main(int argc, char** argv)
 		{
 			machine.FrameAdvance();
 		}
+		// The frontend's lag frame: a frame nobody polled the player in.
+		if(!machine.InputWasRead()) ++lag_frames;
 		if(dump_state && trace_frames)
 		{
 			zxpoly::Board& board = machine.Board();
@@ -286,10 +288,10 @@ int main(int argc, char** argv)
 	state = MixHash(state, tstates);
 	state = MixHash(state, static_cast<std::uint64_t>(frames));
 
-	std::printf("run-native frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx\n",
+	std::printf("run-native frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx input=%d lag=%d\n",
 		frames, static_cast<unsigned long long>(tstates),
 		static_cast<unsigned long long>(bhash), static_cast<unsigned long long>(mhash),
-		static_cast<unsigned long long>(state));
+		static_cast<unsigned long long>(state), machine.InputWasRead() ? 1 : 0, lag_frames);
 
 	if(dump_state)
 	{

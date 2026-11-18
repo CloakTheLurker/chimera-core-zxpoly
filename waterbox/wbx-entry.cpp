@@ -107,7 +107,7 @@ ECL_EXPORT int32_t GetAudioSampleCount(void) { return (int32_t)g_audioPairs; }
 // Whether the emulated program read its input during the frame just stepped.
 // The board has no keyboard yet, so nothing reads it: a frame is never a lag
 // frame until the input work lands.
-ECL_EXPORT int32_t InputWasRead(void) { return 0; }
+ECL_EXPORT int32_t InputWasRead(void) { return g_machine != 0 && g_machine->InputWasRead() ? 1 : 0; }
 
 ECL_EXPORT uint64_t GetTStates(void) { return g_machine ? g_machine->TStates() : 0; }
 

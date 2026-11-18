@@ -12,6 +12,8 @@
  *   - a halt in one module notifies the CPUs its register 1 names;
  *   - a HALTed CPU whose interrupt is taken resumes at the instruction after
  *     the HALT, which is how the ROM's PAUSE waits for a key;
+ *   - a frame that reads the keyboard or the Kempston port polled the player,
+ *     and one that reads neither did not (the frontend's lag frames);
  *   - the register window returns registers 1-3 as instructions after a local
  *     reset, then clears them;
  *   - the master's mapped-CPU port window reads and writes the mapped CPU's
@@ -257,6 +259,56 @@ void TestHaltResumesAfterInterrupt()
 	CHECK(board.ReadRam(0x08000) == 1);          // the instruction after the HALT ran
 	CHECK(m0.cpu().Halted());                    // and the program's own HALT holds
 	CHECK(m0.cpu().PC() == 0x0007);
+}
+
+void TestInputPolling()
+{
+	// The frontend's lag frames: a frame is not one when something polled the
+	// player. In ZX-Poly mode the keyboard answers only at low byte 0xFE and the
+	// Kempston joystick at 0x1F, so a read of either is the poll; the flag
+	// covers one frame and the next RunFrame starts it again. Each program ends
+	// in a tight JR loop so the CPU cannot wander into the RAM fill, whose
+	// random bytes may hold an IN.
+	{
+		Board board;
+		u8 rom[kRomSize] = {};
+		rom[0] = 0xFB;                          // EI
+		rom[1] = 0xDB; rom[2] = 0xFE;           // IN A,(0xFE)
+		rom[3] = 0x76;                          // HALT
+		rom[4] = 0x18; rom[5] = 0xFE;           // JR 4: wait out the next frame
+		rom[0x38] = 0xED; rom[0x39] = 0x4D;     // RETI: the tick has a handler
+		board.LoadRom(rom, kRomSize);
+		board.PowerOn();
+		board.RunFrame();
+		CHECK(board.InputRead());               // the IN polled the keyboard
+		board.RunFrame();
+		CHECK(!board.InputRead());              // then it waited and looked at nothing
+	}
+	{
+		Board board;
+		u8 rom[kRomSize] = {};
+		rom[0] = 0xFB;                          // EI
+		rom[1] = 0x76;                          // HALT
+		rom[2] = 0x18; rom[3] = 0xFE;           // JR 2
+		rom[0x38] = 0xED; rom[0x39] = 0x4D;
+		board.LoadRom(rom, kRomSize);
+		board.PowerOn();
+		board.RunFrame();
+		CHECK(!board.InputRead());              // no port read at all
+	}
+	{
+		Board board;
+		u8 rom[kRomSize] = {};
+		rom[0] = 0xFB;
+		rom[1] = 0xDB; rom[2] = 0x1F;           // IN A,(0x1F): the Kempston
+		rom[3] = 0x76;                          // HALT
+		rom[4] = 0x18; rom[5] = 0xFE;           // JR 4
+		rom[0x38] = 0xED; rom[0x39] = 0x4D;
+		board.LoadRom(rom, kRomSize);
+		board.PowerOn();
+		board.RunFrame();
+		CHECK(board.InputRead());
+	}
 }
 
 void TestRegisterWindow(){
@@ -824,6 +876,7 @@ int main()
 	TestSlavesParked();
 	TestHaltNotify();
 	TestHaltResumesAfterInterrupt();
+	TestInputPolling();
 	TestRegisterWindow();
 	TestMappedCpuExchange();
 	TestFrameInterrupt();

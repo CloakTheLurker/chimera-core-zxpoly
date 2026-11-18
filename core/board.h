@@ -241,7 +241,11 @@ public:
 	// One video frame: kFrameTStates of the master's time, then one iteration
 	// with the interrupt line asserted.
 	void RunFrame();
-
+	// Whether anything polled the player during the frame that just ran: a read
+	// of the keyboard port 0xFE or of the Kempston port 0x1F. A frame nobody
+	// polled is what the frontend calls a lag frame. Cleared at the start of
+	// RunFrame, so the answer covers one frame and its interrupt.
+	bool InputRead() const { return input_read_; }
 	// Run until the frame counter has advanced by at least tstates. No
 	// interrupt: for tests and for bringing the machine to a known point.
 	void RunTStates(int tstates);
@@ -387,6 +391,7 @@ private:
 	int frame_counter_ = 0;
 	int int_counter_ = 0;
 	bool flash_ = false;
+	bool input_read_ = false;
 	int watch_addr_ = -1;
 	int current_module_ = 0;
 
