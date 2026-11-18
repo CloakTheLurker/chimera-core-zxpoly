@@ -12,6 +12,10 @@
     "setting.border.description": "Mennyi keretet mutat a kép: teljes 640x512, rövid 544x416, semmi pedig csak a papír, 512x384.",
     "setting.border.option.full": "Teljes",
     "setting.border.option.short": "Rövid",
-    "setting.border.option.none": "Semmi"
+    "setting.border.option.none": "Semmi",
+    "slot.disk.title": "TR-DOS lemez",
+    "slot.disk.help": "Egy TR-DOS lemezkép (.trd) indításhoz: a projekt 128K Spectrummá válik, a TR-DOS a saját menüjéből indul, és a lemez indítófájlja fut. A 128K-s ROM-készlet kell firmwareként.",
+    "firmware.zx128.display": "ZX-128 ROM-készlet",
+    "firmware.zx128.description": "A 128K ROM-jai egyetlen 48K képen: 128 BASIC, 48 BASIC és a TR-DOS ROM, egyenként 16K ebben a sorrendben. Amstrad és a Technology Research termékei, ezért a projekt biztosítja őket."
   }
 }

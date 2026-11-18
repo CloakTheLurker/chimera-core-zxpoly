@@ -835,6 +835,215 @@ void TestBeeperAndMixer()
 	CHECK(five.Samples()[480 * 2] == 0);
 }
 
+void TestBetaDisc()
+{
+	// The chip with no disk: a step reports NOT_READY, and a read sector ends
+	// "record not found" (K1818VG93), which is what TR-DOS shows as no disk.
+	BetaDisc empty;
+	empty.Reset();
+	empty.WriteIo(0x5F, 1);           // sector register
+	empty.WriteIo(0x1F, 0x80);        // READ SECTOR
+	empty.Advance(1000);
+	empty.Advance(1000);
+	CHECK((empty.Status() & BetaDisc::kStatusNotReady) != 0);
+
+	// One sector of a disk, sector 1 of track 0 side 0, filled 0..255.
+	static u8 image[BetaDisc::kMaxDiskBytes];
+	for(int i = 0; i < BetaDisc::kSectorSize; ++i) image[i] = static_cast<u8>(i);
+	BetaDisc disc;
+	CHECK(disc.InsertDisk(image, 2 * 80 * 16 * BetaDisc::kSectorSize));
+	CHECK(disc.DiskPresent());
+
+	// The system register: motor on (bit 3), side 0 with bit 4 set (the
+	// reference's inverted head bit), drive 0.
+	disc.WriteIo(0xFF, 0x18);
+	CHECK(disc.MotorOn());
+	CHECK(disc.Side() == 0);
+
+	// RESTORE: the head is already at track 0, so one step completes it, and the
+	// type-I status carries TR00 on the step after (the command clears the
+	// status, then updateStatusForCommandsTypeI sets it again).
+	disc.WriteIo(0x1F, 0x00);
+	disc.Advance(1000);
+	disc.Advance(1000);
+	CHECK(!disc.Busy());
+	CHECK((disc.Status() & BetaDisc::kStatusTr00) != 0);
+
+	// READ SECTOR: the chip positions the sector, then hands over one byte a
+	// step; each byte has to be taken inside the chip's two-byte timeout.
+	disc.WriteIo(0x5F, 1);
+	disc.WriteIo(0x1F, 0x80);
+	CHECK(disc.Busy());
+	disc.Advance(200);
+	disc.Advance(200);
+	CHECK((disc.ReadIo(0x1F) & BetaDisc::kStatusDrq) != 0);
+	for(int i = 0; i < BetaDisc::kSectorSize; ++i)
+	{
+		CHECK(disc.ReadIo(0x7F) == i);
+		if(i + 1 < BetaDisc::kSectorSize)
+		{
+			disc.Advance(50);
+			CHECK((disc.ReadIo(0x1F) & BetaDisc::kStatusDrq) != 0);
+		}
+	}
+	disc.Advance(1000);
+	CHECK(!disc.Busy());
+
+	// WRITE SECTOR puts the bytes back, and reading them again finds them.
+	disc.WriteIo(0x5F, 1);
+	disc.WriteIo(0x1F, 0xA0);
+	disc.Advance(50);      // the command's first step sets the positioning
+	disc.Advance(20000);   // and this passes it: the sector's 17,920 T-states
+	for(int i = 0; i < BetaDisc::kSectorSize; ++i)
+	{
+		disc.WriteIo(0x7F, static_cast<u8>(255 - i));
+		disc.Advance(50);
+	}
+	// The chip waits for one more byte than the sector has; the driver ends the
+	// command with a force interrupt and the chip gives the track back.
+	disc.WriteIo(0x1F, 0xD0);
+	disc.Advance(50);
+	CHECK(!disc.Busy());
+	disc.WriteIo(0x5F, 1);
+	disc.WriteIo(0x1F, 0x80);
+	disc.Advance(200);
+	disc.Advance(200);
+	for(int i = 0; i < BetaDisc::kSectorSize; ++i)
+	{
+		CHECK(disc.ReadIo(0x7F) == (255 - i));
+		if(i + 1 < BetaDisc::kSectorSize) disc.Advance(50);
+	}
+	disc.Advance(1000);
+
+	// A sector the disk does not have: "not found".
+	disc.WriteIo(0x5F, 40);
+	disc.WriteIo(0x1F, 0x80);
+	disc.Advance(200);
+	disc.Advance(200);
+	CHECK((disc.Status() & BetaDisc::kStatusSeekError) != 0);
+
+	// READ ADDRESS answers track, side, sector, 0x01 0x00 and a CRC byte, a
+	// step each.
+	disc.WriteIo(0x5F, 3);
+	disc.WriteIo(0x1F, 0xC0);
+	disc.Advance(200);
+	disc.Advance(200);
+	{
+		const int b0 = disc.ReadIo(0x7F);
+		disc.Advance(50);
+		const int b1 = disc.ReadIo(0x7F);
+		disc.Advance(50);
+		const int b2 = disc.ReadIo(0x7F);
+		disc.Advance(50);
+		const int b3 = disc.ReadIo(0x7F);
+		disc.Advance(50);
+		const int b4 = disc.ReadIo(0x7F);
+		disc.Advance(50);
+		const int b5 = disc.ReadIo(0x7F);
+		CHECK(b0 == 0);   // track
+		CHECK(b1 == 0);   // side
+		CHECK(b2 == 3);   // sector
+		CHECK(b3 == 1);   // 256 bytes
+		CHECK(b4 == 0);
+		CHECK(b5 == 0);   // the CRC
+	}
+	disc.Advance(1000);
+	CHECK(!disc.Busy());
+}
+
+void TestTrdosRomTrap()
+{
+	// The TR-DOS ROM trap (ZxPolyModule.readMemory): with the TR-DOS ROM loaded
+	// and the 48K ROM selected, an M1 fetch at 0x3D00 pages the TR-DOS page in;
+	// it stays while the program runs below 0x4000 and goes out when it does not.
+	Board board;
+	u8 rom[kRomSize];
+	u8 trdos[kRomSize];
+	for(int i = 0; i < kRomSize; ++i)
+	{
+		rom[i] = 0x11;   // the machine's ROM: LD DE,nn everywhere
+		trdos[i] = 0x22; // the TR-DOS page: LD (nn),HL everywhere
+	}
+	board.LoadRom(rom, kRomSize);
+	CHECK(board.LoadTrdosRom(trdos, kRomSize));
+	board.ModuleAt(0).Set7FFD(k7FFD48Rom, true);
+	CHECK(!board.ModuleAt(0).TrdosActive());
+
+	board.ModuleAt(0).OnM1(0x3D00);
+	CHECK(board.ModuleAt(0).TrdosActive());
+	board.ModuleAt(0).OnM1(0x3D10);   // still inside the page
+	CHECK(board.ModuleAt(0).TrdosActive());
+	board.ModuleAt(0).OnM1(0x4000);   // out of it
+	CHECK(!board.ModuleAt(0).TrdosActive());
+
+	// Without the 48K ROM selected the hook does not fire.
+	board.ModuleAt(0).Set7FFD(0x00, true);
+	board.ModuleAt(0).OnM1(0x3D00);
+	CHECK(!board.ModuleAt(0).TrdosActive());
+
+	// And without a TR-DOS ROM the fetch is never redirected.
+	Board plain;
+	CHECK(!plain.LoadTrdosRom(trdos, kRomSize - 1));  // not 16K: refused
+	plain.ModuleAt(0).Set7FFD(k7FFD48Rom, true);
+	plain.ModuleAt(0).OnM1(0x3D00);
+	CHECK(!plain.ModuleAt(0).TrdosActive());
+}
+
+void TestZx128Board()
+{
+	// A ZX128 machine (the reference's BoardMode.ZX128): one CPU, the 7FFD
+	// banks of its own 128K, and the two BASIC ROM pages with the TR-DOS page
+	// paged in by the M1 trap.
+	Board board;
+	board.SetMode(BoardMode::kZx128);
+	u8 rom48[kRomSize];
+	u8 rom128[kRomSize];
+	u8 romTrdos[kRomSize];
+	for(int i = 0; i < kRomSize; ++i)
+	{
+		rom48[i] = 0x11;
+		rom128[i] = 0x22;
+		romTrdos[i] = 0x33;
+	}
+	board.LoadRom(rom48, kRomSize);
+	CHECK(board.LoadRom128(rom128, kRomSize));
+	CHECK(board.LoadTrdosRom(romTrdos, kRomSize));
+	board.PowerOn();
+
+	// 7FFD bit 4 clear: the 128 page in the ROM window; set: the 48 page.
+	CHECK(board.ModuleAt(0).memory().Read(0x0000) == 0x22);
+	board.WritePort(0, kPort7FFD, k7FFD48Rom, 0);
+	CHECK(board.ModuleAt(0).memory().Read(0x0000) == 0x11);
+
+	// The M1 trap at the 48K ROM's 0x3D00 hook pages the TR-DOS ROM in, and it
+	// stays while the program runs below 0x4000.
+	board.ModuleAt(0).OnM1(0x3D00);
+	CHECK(board.ModuleAt(0).memory().Read(0x3D00) == 0x33);
+	board.ModuleAt(0).OnM1(0x4000);
+	CHECK(board.ModuleAt(0).memory().Read(0x3D00) == 0x11);
+
+	// The 7FFD paging bits: bank 3 at 0xC000, bank 5 at 0x4000 and page 2 at
+	// 0x8000 - each a 16K page of the module's own 128K.
+	board.WritePort(0, kPort7FFD, 0x00, 0);   // 128 ROM, bank 0
+	board.WriteRam(0x00000 + 0x0000, 0xA0);  // page 0, first byte
+	board.WriteRam(0x00000 + 0xC000, 0xC0);  // bank 0 at 0xC000... the same page 0
+	CHECK(board.ModuleAt(0).memory().Read(0x0000) == 0x22);  // ROM, not the RAM
+	board.WritePort(0, kPort7FFD, 0x40, 0);   // RAM at 0 (bit 6)
+	CHECK(board.ModuleAt(0).memory().Read(0x0000) == 0xA0);
+	board.WritePort(0, kPort7FFD, 0x43, 0);   // RAM at 0, bank 3 at 0xC000
+	board.WriteRam(0x00000 + 3 * kPageSize, 0x33);
+	CHECK(board.ModuleAt(0).memory().Read(0xC000) == 0x33);
+	CHECK(board.ModuleAt(0).memory().Read(0x4000) == board.ReadRam(0x00000 + 5 * kPageSize));
+	CHECK(board.ModuleAt(0).memory().Read(0x8000) == board.ReadRam(0x00000 + 2 * kPageSize));
+
+	// A ZX-Poly board is not affected: the single ROM page serves the window
+	// whatever 7FFD's bit 4 says.
+	Board poly;
+	poly.LoadRom(rom48, kRomSize);
+	poly.WritePort(0, kPort7FFD, 0x00, 0);
+	CHECK(poly.ModuleAt(0).memory().Read(0x0000) == 0x11);
+}
+
 void TestSnapshot()
 {
 	// A minimal .zxp built here: magic and flags, 3D00 and port FE, the four
@@ -990,6 +1199,9 @@ int main()
 	TestSingleAyPorts();
 	TestCovox();
 	TestBeeperAndMixer();
+	TestZx128Board();
+	TestBetaDisc();
+	TestTrdosRomTrap();
 	TestButtonMapping();
 	TestSnapshot();
 	TestKeyboardPort();

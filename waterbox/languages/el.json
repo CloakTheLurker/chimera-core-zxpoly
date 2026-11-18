@@ -12,6 +12,10 @@
     "setting.border.description": "Πόσο περίγραμμα δείχνει η εικόνα: πλήρες είναι 640x512, σύντομο 544x416 και κανένα μόνο το χαρτί, 512x384.",
     "setting.border.option.full": "Πλήρες",
     "setting.border.option.short": "Σύντομο",
-    "setting.border.option.none": "Κανένα"
+    "setting.border.option.none": "Κανένα",
+    "slot.disk.title": "Δίσκος TR-DOS",
+    "slot.disk.help": "Εικόνα δίσκου TR-DOS (.trd) για εκκίνηση: το έργο γίνεται Spectrum 128K, το TR-DOS ξεκινά από το μενού του και εκτελείται το αρχείο εκκίνησης του δίσκου. Χρειάζεται το σετ ROM 128K ως firmware.",
+    "firmware.zx128.display": "Σετ ROM ZX-128",
+    "firmware.zx128.description": "Οι ROM του 128K σε μία εικόνα 48K: 128 BASIC, 48 BASIC και η ROM του TR-DOS, 16K η καθεμία με αυτή τη σειρά. Είναι της Amstrad και της Technology Research, τις παρέχει το έργο."
   }
 }

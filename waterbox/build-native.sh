@@ -20,6 +20,7 @@ CXX=${CXX:-g++}
   "$ROOT/core/board.cpp" \
   "$ROOT/core/device_layer.cpp" \
   "$ROOT/core/sound.cpp" \
+  "$ROOT/core/trdos.cpp" \
   "$ROOT/core/video.cpp" \
   "$ROOT/core/zxp.cpp" \
   "$ROOT/core/rom/zxpolytest_rom.cpp" \

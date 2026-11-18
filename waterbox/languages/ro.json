@@ -12,6 +12,10 @@
     "setting.border.description": "Cât chenar arată imaginea: complet este 640x512, scurt 544x416 și niciunul doar hârtia, 512x384.",
     "setting.border.option.full": "Complet",
     "setting.border.option.short": "Scurt",
-    "setting.border.option.none": "Niciunul"
+    "setting.border.option.none": "Niciunul",
+    "slot.disk.title": "Disc TR-DOS",
+    "slot.disk.help": "O imagine de disc TR-DOS (.trd) de pornire: proiectul devine un Spectrum 128K, TR-DOS pornește din meniul său și rulează fișierul de boot al discului. Are nevoie de setul de ROM-uri 128K ca firmware.",
+    "firmware.zx128.display": "Setul de ROM-uri ZX-128",
+    "firmware.zx128.description": "ROM-urile lui 128K într-o singură imagine de 48K: 128 BASIC, 48 BASIC și ROM-ul TR-DOS, câte 16K în această ordine. Sunt ale Amstrad și Technology Research, deci le furnizează proiectul."
   }
 }

@@ -12,6 +12,10 @@
     "setting.border.description": "화면에 보이는 테두리의 양: 전체는 640x512, 짧게는 544x416, 없음은 종이만 512x384입니다.",
     "setting.border.option.full": "전체",
     "setting.border.option.short": "짧게",
-    "setting.border.option.none": "없음"
+    "setting.border.option.none": "없음",
+    "slot.disk.title": "TR-DOS 디스크",
+    "slot.disk.help": "부팅할 TR-DOS 디스크 이미지(.trd). 프로젝트가 128K Spectrum이 되고, TR-DOS가 자체 메뉴에서 시작하며 디스크의 부트 파일이 실행됩니다. 128K ROM 세트를 펌웨어로 제공해야 합니다.",
+    "firmware.zx128.display": "ZX-128 ROM 세트",
+    "firmware.zx128.description": "128K의 ROM을 하나의 48K 이미지로 묶은 것: 128 BASIC, 48 BASIC, TR-DOS ROM을 각 16K씩 이 순서로. Amstrad와 Technology Research의 것이므로 프로젝트에서 제공합니다."
   }
 }

@@ -31,7 +31,7 @@ ModuleMemory::ModuleMemory(Board& board, int index) : board_(board), index_(inde
 	Update(0, 0);
 }
 
-void ModuleMemory::Update(int heap_offset, u8 p7ffd)
+void ModuleMemory::Update(int heap_offset, u8 p7ffd, bool trdos_active)
 {
 	u8* ram = board_.Ram();
 	// The reference maps a module's four banks to these offsets in its 512K
@@ -45,7 +45,20 @@ void ModuleMemory::Update(int heap_offset, u8 p7ffd)
 	};
 
 	const bool ram_at_zero = (p7ffd & k7FFDRamRom) != 0;
-	bank_read[0] = ram_at_zero ? page(0x0000) : const_cast<byte*>(board_.Rom());
+	// The ROM window: the module's page, unless the TR-DOS ROM is paged in by
+	// the M1 trap (ZxPolyModule.readMemoryAddress). A ZX128 machine has the two
+	// BASIC pages the 7FFD's bit 4 selects between.
+	const u8* rom_page = board_.Rom();
+	if(trdos_active && board_.TrdosRomLoaded())
+	{
+		rom_page = board_.TrdosRom();
+	}
+	else if(board_.Mode() == BoardMode::kZx128 && board_.Rom128Loaded()
+		&& (p7ffd & k7FFD48Rom) == 0)
+	{
+		rom_page = board_.Rom128();
+	}
+	bank_read[0] = ram_at_zero ? page(0x0000) : const_cast<byte*>(rom_page);
 	bank_write[0] = ram_at_zero ? page(0x0000) : nullptr;
 	bank_read[1] = page(0x14000);
 	bank_write[1] = page(0x14000);
@@ -111,13 +124,14 @@ Module::~Module() = default;
 
 void Module::Remap()
 {
-	memory_.Update(HeapOffset(), p7ffd_);
+	memory_.Update(HeapOffset(), p7ffd_, trdos_active_);
 }
 
 void Module::SystemReset()
 {
 	p7ffd_ = 0;
 	for(int i = 0; i < 4; ++i) regs_[i] = (i == 0) ? static_cast<u8>(index_ << 1) : 0;
+	trdos_active_ = false;
 	int_counter_ = -1;
 	nmi_counter_ = -1;
 	register_reading_counter_ = 0;
@@ -129,7 +143,7 @@ void Module::SystemReset()
 	stop_address_wait_ = false;
 	last_spent_ = 0;
 	cpu_->ResetCpu();
-	memory_.Update(HeapOffset(), p7ffd_);
+	memory_.Update(HeapOffset(), p7ffd_, trdos_active_);
 }
 
 void Module::PrepareLocalReset()
@@ -266,7 +280,7 @@ void Module::LoadSnapshotPorts(const u8* ports)
 	last_spent_ = 0;
 	split_count_ = 1;
 	split_[0] = 0;
-	memory_.Update(HeapOffset(), p7ffd_);
+	memory_.Update(HeapOffset(), p7ffd_, trdos_active_);
 }
 
 int Module::HeapAddress(u16 addr) const
@@ -317,6 +331,16 @@ bool Module::WriteMemoryByte(u16 addr, u8 value)
 void Module::OnM1(u16 pc)
 {
 	last_m1_address_ = pc;
+	// The TR-DOS ROM trap (ZxPolyModule.readMemory): while the TR-DOS page is
+	// in, it stays while the program runs below 0x4000; while it is out, it
+	// comes in at the 48K ROM's 0x3D00 hook (the caller's RANDOMIZE USR 15616).
+	if(board_.TrdosRomLoaded())
+	{
+		const bool was = trdos_active_;
+		if(trdos_active_) trdos_active_ = (pc >> 8) < 0x40;
+		else trdos_active_ = (p7ffd_ & k7FFD48Rom) != 0 && (pc >> 8) == 0x3D;
+		if(trdos_active_ != was) memory_.Update(HeapOffset(), p7ffd_, trdos_active_);
+	}
 	if(!board_.Port3D00Locked() && register_reading_counter_ == 0)
 	{
 		stop_address_wait_ = pc != 0 && pc == StopAddress();
@@ -407,10 +431,48 @@ Board::Board()
 
 Board::~Board() = default;
 
-void Board::Configure(bool covox, bool turbo_sound, BorderWidth border)
+void Board::Configure(bool covox, bool turbo_sound, BorderWidth border, bool trdos)
 {
 	sound_.Configure(covox, turbo_sound);
 	video_.SetBorderWidth(border);
+	// `trdos` is only here so a caller can say "this project is a disk one"
+	// before any ROM is loaded; the chip itself answers whenever the TR-DOS
+	// page is in, and reports "no disk" when none is in the drive.
+	(void)trdos;
+}
+
+bool Board::LoadTrdosRom(const u8* data, int size)
+{
+	if(data == nullptr || size != kRomSize) return false;
+	memcpy(rom_trdos_, data, static_cast<size_t>(size));
+	trdos_rom_loaded_ = true;
+	return true;
+}
+
+bool Board::LoadRom128(const u8* data, int size)
+{
+	if(data == nullptr || size != kRomSize) return false;
+	memcpy(rom128_, data, static_cast<size_t>(size));
+	rom128_loaded_ = true;
+	return true;
+}
+
+bool Board::LoadRomSet(const u8* data, int size)
+{
+	// ZX-Poly's predefined ROM image: RomData(rom128, rom48, romTrdos), i.e.
+	// three 16K pages in that order (MainForm.loadRom cuts or extends to three).
+	if(data == nullptr || size != 3 * kRomSize) return false;
+	memcpy(rom128_, data, kRomSize);
+	memcpy(rom_, data + kRomSize, kRomSize);
+	memcpy(rom_trdos_, data + 2 * kRomSize, kRomSize);
+	rom128_loaded_ = true;
+	trdos_rom_loaded_ = true;
+	return true;
+}
+
+bool Board::InsertDisk(const u8* data, int size)
+{
+	return disk_.InsertDisk(data, size);
 }
 
 void Board::PowerOn()
@@ -432,6 +494,7 @@ void Board::PowerOn()
 
 	video_.Reset();
 	sound_.Reset();
+	disk_.Reset();
 	for(auto& row : key_rows_) row = 0x1F;
 	kempston_ = 0;
 	port3d00_ = 0;
@@ -486,7 +549,10 @@ void Board::Iterate(bool int_triggered)
 	// The reference's preStep: every module latches the board's slave-wait
 	// state before any of them steps. A 3D00 write in this iteration therefore
 	// reaches the slaves in the next iteration, whichever position the master
-	// has in the step order.
+	// has in the step order. A ZX128 machine has one CPU and no slave wait.
+	const bool zx128 = mode_ == BoardMode::kZx128;
+	int order_packed = 0;
+	if(!zx128)
 	{
 		const bool slave_wait = SlaveWait();
 		for(auto& m : modules_) m->PrepareWaitSignal(slave_wait);
@@ -497,30 +563,42 @@ void Board::Iterate(bool int_triggered)
 
 	bool halted[kModuleCount] = {false, false, false, false};
 
-	// The step order is the table Motherboard.step uses, chosen by the low two
-	// bits of the frame counter. It is not a plain rotation: module 0 is placed
-	// so that a register or 3D00 write reaches the slave in the same iteration
-	// at the phases the platform relies on.
-	static const int kStepOrder[4][4] = {
-		{0, 3, 2, 1},
-		{1, 2, 0, 3},
-		{3, 0, 1, 2},
-		{2, 3, 1, 0},
-	};
-	const int phase = frame_counter_ & 3;
-	const int* order = kStepOrder[phase];
-	for(int k = 0; k < kModuleCount; ++k)
+	if(zx128)
 	{
-		const int i = order[k];
-		current_module_ = i;
-		halted[i] = modules_[i]->Step(signal_reset, int_triggered, common_nmi_);
-		// The reference checks for a 3D00 reset write after module 0's step
-		// only, and returns before it counts the iteration.
-		if(i == 0 && local_reset_for_all_)
+		// One CPU: the 128's frame interrupt, which 7FFD's bit 7 withholds from
+		// CPU0 (PORTw_ZX128_INTCPU0, the same bit the platform's master uses).
+		const bool int_line = int_triggered && (modules_[0]->P7ffd() & k7FFDIntCpu0) == 0;
+		current_module_ = 0;
+		halted[0] = modules_[0]->Step(signal_reset, int_line, common_nmi_);
+	}
+	else
+	{
+		// The step order is the table Motherboard.step uses, chosen by the low
+		// two bits of the frame counter. It is not a plain rotation: module 0 is
+		// placed so that a register or 3D00 write reaches the slave in the same
+		// iteration at the phases the platform relies on.
+		static const int kStepOrder[4][4] = {
+			{0, 3, 2, 1},
+			{1, 2, 0, 3},
+			{3, 0, 1, 2},
+			{2, 3, 1, 0},
+		};
+		const int phase = frame_counter_ & 3;
+		const int* order = kStepOrder[phase];
+		order_packed = order[0] | (order[1] << 2) | (order[2] << 4) | (order[3] << 6);
+		for(int k = 0; k < kModuleCount; ++k)
 		{
-			common_nmi_ = false;
-			TraceIteration();
-			return;
+			const int i = order[k];
+			current_module_ = i;
+			halted[i] = modules_[i]->Step(signal_reset, int_triggered, common_nmi_);
+			// The reference checks for a 3D00 reset write after module 0's step
+			// only, and returns before it counts the iteration.
+			if(i == 0 && local_reset_for_all_)
+			{
+				common_nmi_ = false;
+				TraceIteration();
+				return;
+			}
 		}
 	}
 	common_nmi_ = false;
@@ -545,6 +623,8 @@ void Board::Iterate(bool int_triggered)
 			sound_.EndStep(chunk);
 		}
 	}
+	// The beta-disc's spindle turns with the master's time (K1818VG93.step).
+	disk_.Advance(spent);
 
 	if(!Port3D00Locked())
 	{
@@ -556,7 +636,9 @@ void Board::Iterate(bool int_triggered)
 
 	if(trace_on_ && trace_len_ < 256)
 	{
-		trace_[trace_len_++] = order[0] | (order[1] << 2) | (order[2] << 4) | (order[3] << 6);
+		// The step order the iteration used, packed two bits a module (a ZX128
+		// machine has one CPU and no order to record).
+		trace_[trace_len_++] = order_packed;
 	}
 
 	TraceIteration();
@@ -725,8 +807,9 @@ void Board::Set3D00(u8 value, bool force)
 u8 Board::ReadPort(int module, u16 port, int)
 {
 	// ZxPolyModule.readPort: 3D00 answers with the module's own status word,
-	// except on the master, which reads the mapped CPU's memory there.
-	if(port == kPort3D00)
+	// except on the master, which reads the mapped CPU's memory there. A ZX128
+	// machine has no such port.
+	if(port == kPort3D00 && mode_ == BoardMode::kZxPoly)
 	{
 		const u8 value = (module == 0 && MappedCpu() > 0) ? ReadBusIo(module, port)
 			: modules_[module]->ReadStatus3D00();
@@ -759,7 +842,9 @@ void Board::RecordPort(int module, u16 port, u8 value, bool write)
 
 u8 Board::ReadBusIo(int module, u16 port)
 {
-	if(module == 0 && MappedCpu() != 0)
+	// In ZX-Poly mode the master reads the mapped CPU's memory through a port;
+	// a ZX128 machine has no mapped CPU.
+	if(mode_ == BoardMode::kZxPoly && module == 0 && MappedCpu() != 0)
 	{
 		Module& target = *modules_[MappedCpu()];
 		// The mapped read uses the target module's address mapping, not a flat
@@ -782,6 +867,13 @@ u8 Board::ReadBusIo(int module, u16 port)
 	if((port & 0xFF) == (kPortKempston & 0xFF))
 	{
 		result = result < 0 ? kempston_ : (result | kempston_);
+	}
+	// The beta-disc answers its five ports while the module is in the TR-DOS
+	// ROM page (BetaDiscInterface.readIo gates on module.isTrdosActive()).
+	if(modules_[module]->TrdosActive())
+	{
+		const int data = disk_.ReadIo(port);
+		if(data >= 0) result = result < 0 ? data : (result | data);
 	}
 	for(int i = 0; i < kModuleCount; ++i)
 	{
@@ -850,14 +942,18 @@ void Board::SetButtons(u64 mask)
 void Board::WritePort(int module, u16 port, u8 value, int tact)
 {
 	Module& m = *modules_[module];
-	if((m.Reg(0) & kReg0IoWriteDisabled) != 0 && port != kPort7FFD) return;
+	if(mode_ == BoardMode::kZxPoly && (m.Reg(0) & kReg0IoWriteDisabled) != 0 && port != kPort7FFD)
+	{
+		return;
+	}
 
 	if(port == kPort7FFD)
 	{
 		if(port_trace_on_) RecordPort(module, port, value, true);
 		// The master can send 7FFD through the mapped-CPU window instead of
 		// applying it to itself (ZXPOLY_wREG1_WRITE_MAPPED_IO_7FFD).
-		if(module == 0 && MappedCpu() != 0 && (m.Reg(1) & kReg1WriteMappedIo7FFD) != 0)
+		if(mode_ == BoardMode::kZxPoly && module == 0 && MappedCpu() != 0
+			&& (m.Reg(1) & kReg1WriteMappedIo7FFD) != 0)
 		{
 			WriteBusIo(module, port, value, tact);
 		}
@@ -873,7 +969,7 @@ void Board::WritePort(int module, u16 port, u8 value, int tact)
 
 void Board::WriteBusIo(int module, u16 port, u8 value, int tact)
 {
-	if(module == 0)
+	if(mode_ == BoardMode::kZxPoly && module == 0)
 	{
 		if(port == kPort3D00)
 		{
@@ -899,6 +995,7 @@ void Board::WriteBusIo(int module, u16 port, u8 value, int tact)
 	if((port & 0xFF) == (kPortFe & 0xFF)) video_.LatchBorder(value, tact);
 	if((port & 0xFF) == (kPortCovox & 0xFF)) sound_.WriteCovox(value);
 	sound_.turbo_sound().WriteIo(port, value);
+	if(modules_[module]->TrdosActive()) disk_.WriteIo(port, value);
 	DeviceWrite(module, port, value);
 }
 

@@ -12,6 +12,10 @@
     "setting.border.description": "Wie viel Rahmen das Bild zeigt: voll ist 640x512, kurz 544x416 und keiner nur das Papier, 512x384.",
     "setting.border.option.full": "Voll",
     "setting.border.option.short": "Kurz",
-    "setting.border.option.none": "Keiner"
+    "setting.border.option.none": "Keiner",
+    "slot.disk.title": "TR-DOS-Diskette",
+    "slot.disk.help": "Ein TR-DOS-Diskettenabbild (.trd) zum Starten: das Projekt wird ein 128K-Spectrum, TR-DOS startet aus seinem Menü und die Startdatei der Diskette läuft. Nötig ist der 128K-ROM-Satz als Firmware.",
+    "firmware.zx128.display": "ZX-128-ROM-Satz",
+    "firmware.zx128.description": "Die ROMs des 128K in einem 48K-Abbild: 128 BASIC, 48 BASIC und das TR-DOS-ROM, je 16K in dieser Reihenfolge. Sie sind von Amstrad und Technology Research, das Projekt liefert sie."
   }
 }

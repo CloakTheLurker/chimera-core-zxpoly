@@ -12,6 +12,10 @@
     "setting.border.description": "Hoeveel rand het beeld toont: volledig is 640x512, kort 544x416 en geen is alleen het papier, 512x384.",
     "setting.border.option.full": "Volledig",
     "setting.border.option.short": "Kort",
-    "setting.border.option.none": "Geen"
+    "setting.border.option.none": "Geen",
+    "slot.disk.title": "TR-DOS-disk",
+    "slot.disk.help": "Een TR-DOS-schijfimage (.trd) om te starten: het project wordt een 128K Spectrum, TR-DOS start vanuit zijn menu en het opstartbestand van de schijf wordt uitgevoerd. De 128K-ROM-set is nodig als firmware.",
+    "firmware.zx128.display": "ZX-128-ROM-set",
+    "firmware.zx128.description": "De ROMs van de 128K in één 48K-image: 128 BASIC, 48 BASIC en de TR-DOS-ROM, elk 16K in die volgorde. Ze zijn van Amstrad en Technology Research, dus het project levert ze."
   }
 }

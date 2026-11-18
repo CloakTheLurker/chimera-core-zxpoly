@@ -12,6 +12,10 @@
     "setting.border.description": "Hvor mye kant bildet viser: full er 640x512, kort 544x416 og ingen er bare papiret, 512x384.",
     "setting.border.option.full": "Full",
     "setting.border.option.short": "Kort",
-    "setting.border.option.none": "Ingen"
+    "setting.border.option.none": "Ingen",
+    "slot.disk.title": "TR-DOS-disk",
+    "slot.disk.help": "Et TR-DOS-diskbilde (.trd) å starte: prosjektet blir en 128K Spectrum, TR-DOS starter fra menyen sin, og diskens oppstartsfil kjøres. Det trenger 128K-ROM-settet som firmware.",
+    "firmware.zx128.display": "ZX-128 ROM-sett",
+    "firmware.zx128.description": "128K-maskinens ROM-er i ett 48K-bilde: 128 BASIC, 48 BASIC og TR-DOS-ROM-en, 16K hver i den rekkefølgen. De er Amstrads og Technology Researchs, så prosjektet leverer dem."
   }
 }

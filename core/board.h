@@ -30,6 +30,7 @@
 
 #include "cpu.h"
 #include "sound.h"
+#include "trdos.h"
 #include "video.h"
 #include "zxp.h"
 
@@ -56,7 +57,7 @@ public:
 	ModuleMemory(Board& board, int index);
 
 	// Rebuild the four bank pointers from the module's heap and 7FFD.
-	void Update(int heap_offset, u8 p7ffd);
+	void Update(int heap_offset, u8 p7ffd, bool trdos_active = false);
 
 	byte Z80_MemRead(word addr, byte value, int t) override;
 	bool Z80_MemWrite(word addr, byte* value, int t) override;
@@ -135,6 +136,10 @@ public:
 	bool StopAddressWait() const { return stop_address_wait_; }
 	u16 LastM1Address() const { return last_m1_address_; }
 
+	/** ZxPolyModule.trdosRomActive: set by the M1 fetch trap - the TR-DOS ROM
+	 * is paged in while the program runs inside it. */
+	bool TrdosActive() const { return trdos_active_; }
+
 	// The internal lines and counters, for the boot trace.
 	int NmiCounter() const { return nmi_counter_; }
 	int IntCounter() const { return int_counter_; }
@@ -201,6 +206,7 @@ private:
 
 	u8 p7ffd_ = 0;
 	u8 regs_[4] = {0, 0, 0, 0};
+	bool trdos_active_ = false;
 
 	bool local_int_ = false;
 	bool local_nmi_ = false;
@@ -278,10 +284,37 @@ public:
 	const Sound& sound() const { return sound_; }
 
 	/** The board's fit and display, from the project's settings: a Covox at
-	 * port 0xFB, the TurboSound pair (else the single ZX-128 AY), and the width
-	 * of the picture's border. Not part of the machine's state, so it is set
-	 * before PowerOn and survives a Reset. */
-	void Configure(bool covox, bool turbo_sound, BorderWidth border);
+	 * port 0xFB, the TurboSound pair (else the single ZX-128 AY), the width of
+	 * the picture's border, and the beta-disc (the TR-DOS ROM's chip). None of
+	 * it is part of the machine's state, so it is set before PowerOn and
+	 * survives a Reset. */
+	void Configure(bool covox, bool turbo_sound, BorderWidth border, bool trdos = false);
+
+	/** Motherboard's boardMode: the platform's own board (default), or a plain
+	 * 128K Spectrum - one CPU, 128K of its own, the 7FFD banks and the 48/128/
+	 * TR-DOS ROM pages - which is what a TR-DOS disk runs on. Set before
+	 * PowerOn; it is not part of the machine's state. */
+	void SetMode(BoardMode mode) { mode_ = mode; }
+	BoardMode Mode() const { return mode_; }
+
+	/** The TR-DOS ROM page (16K) and the disk in drive A. A machine given both
+	 * powers on into TR-DOS: the 48K ROM selected and the entry point 0x3D00,
+	 * where the M1 trap pages the TR-DOS ROM in. */
+	bool LoadTrdosRom(const u8* data, int size);
+	bool TrdosRomLoaded() const { return trdos_rom_loaded_; }
+	const u8* TrdosRom() const { return rom_trdos_; }
+	/** The 128 BASIC ROM page (16K). With the 48 page and the TR-DOS page this
+	 * is the reference's three-page ROM set, which a ZX128 machine needs: page 0
+	 * the 128 editor, page 1 the 48 BASIC, page 2 the TR-DOS ROM. */
+	bool LoadRom128(const u8* data, int size);
+	bool Rom128Loaded() const { return rom128_loaded_; }
+	const u8* Rom128() const { return rom128_; }
+	/** The whole set in one file, the way ZX-Poly loads its ROM
+	 * (MainForm.loadRom's predefined image): three 16K pages in that order. */
+	bool LoadRomSet(const u8* data, int size);
+	bool InsertDisk(const u8* data, int size);
+	BetaDisc& disk() { return disk_; }
+	const BetaDisc& disk() const { return disk_; }
 
 	/** The paper from the modules' current screen pages. RunFrame does this at
 	 * the frame's end; a caller that changes the video mode afterwards (the
@@ -384,6 +417,12 @@ private:
 
 	u8 ram_[kRamSize] = {};
 	u8 rom_[kRomSize] = {};
+	u8 rom128_[kRomSize] = {};
+	u8 rom_trdos_[kRomSize] = {};
+	bool rom128_loaded_ = false;
+	bool trdos_rom_loaded_ = false;
+	BoardMode mode_ = BoardMode::kZxPoly;
+	BetaDisc disk_;
 	std::unique_ptr<Module> modules_[kModuleCount];
 
 	u8 port3d00_ = 0;

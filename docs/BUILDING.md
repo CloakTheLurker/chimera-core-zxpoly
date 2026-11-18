@@ -102,6 +102,34 @@ engine's mounted `settings` file and by `run-native`'s flags: `covox`, `turboSou
 settings can be compared; `run-wbx --settings-json FILE` feeds the guest the same
 JSON the engine would.
 
+## TR-DOS disks
+
+A project with a file in the **disk** slot is not the platform's board: it is a
+128K Spectrum (the reference's `BoardMode.ZX128`), which is what TR-DOS needs.
+The project supplies the 128K's ROM set as one 48K firmware, `zx128.rom`, in the
+order ZX-Poly's `RomData` uses - 16K of 128 BASIC, 16K of 48 BASIC, 16K of
+TR-DOS - which is the same image the reference is given as `bootstrap.rom`
+(`RomSource.ZX128_*` names the archives it fetches it from). The core loads it,
+inserts the disk, and powers on at the 128 menu; as the reference's own notes
+say, TR-DOS is entered from that menu (**Up**, **Enter**) and the disk's boot
+file started with **R**, **Enter** at the TR-DOS prompt.
+
+The harness presses those keys from a schedule:
+
+    run-native --zx128 --rom-set build/zx128.rom --disk ROMs/SpiderCovox.trd \
+      --key-script build/trdos-keys.txt --frames 900
+
+with `build/trdos-keys.txt` holding one press a line ("from to mask", the mask in
+the package's button order: Caps Shift 5, "7" 28, Enter 35, "R" 18):
+
+    100 103 0x10000020     # Up (Caps Shift + 7) at the 128 menu
+    115 118 0x800000000    # Enter: into TR-DOS
+    150 153 0x40000        # R at the TR-DOS prompt
+    165 168 0x800000000    # Enter: run the boot file
+
+`ZXPOLY_DISK_TRACE=1` prints the chip's commands, the sector it found and the
+track/side it is on.
+
 `tools/wsl/build-all.sh` runs all of that in order, and builds the miniBox
 guest toolchain first if it is not there (the first run fetches GCC, about
 84 MB, and builds the guest libstdc++; several minutes). Under WSL the miniBox

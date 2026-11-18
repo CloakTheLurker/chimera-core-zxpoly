@@ -70,6 +70,19 @@ int main(int argc, char** argv)
 	long long trace_t_from = -1;
 	long long trace_t_to = -1;
 	int trace_from = -1;
+	const char* trdos_rom = nullptr;
+	const char* rom128 = nullptr;
+	const char* rom_set = nullptr;
+	const char* key_script_path = nullptr;
+	const char* disk = nullptr;
+	bool zx128 = false;
+	struct KeyPress
+	{
+		int from;
+		int to;
+		std::uint64_t mask;
+	};
+	std::vector<KeyPress> key_script;
 	bool covox = false;        // the board's fit and the picture's border, as
 	bool turbo_sound = false;  // the settings the guest reads (reference defaults)
 	zxpoly::BorderWidth border = zxpoly::BorderWidth::kFull;
@@ -136,6 +149,12 @@ int main(int argc, char** argv)
 		}
 		else if(std::strcmp(argv[i], "--trace-from") == 0 && i + 1 < argc) trace_from = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--covox") == 0) covox = true;
+		else if(std::strcmp(argv[i], "--trdos-rom") == 0 && i + 1 < argc) trdos_rom = argv[++i];
+		else if(std::strcmp(argv[i], "--rom-128") == 0 && i + 1 < argc) rom128 = argv[++i];
+		else if(std::strcmp(argv[i], "--rom-set") == 0 && i + 1 < argc) rom_set = argv[++i];
+		else if(std::strcmp(argv[i], "--key-script") == 0 && i + 1 < argc) key_script_path = argv[++i];
+		else if(std::strcmp(argv[i], "--zx128") == 0) zx128 = true;
+		else if(std::strcmp(argv[i], "--disk") == 0 && i + 1 < argc) disk = argv[++i];
 		else if(std::strcmp(argv[i], "--turbo-sound") == 0) turbo_sound = true;
 		else if(std::strcmp(argv[i], "--border") == 0 && i + 1 < argc)
 		{
@@ -152,15 +171,63 @@ int main(int argc, char** argv)
 				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--ram-pages] [--dump-ram FILE]"
 				" [--dump-paper FILE] [--dump-border FILE] [--dump-audio FILE]"
 				" [--sound-script FILE] [--snapshot FILE] [--rom FILE] [--render-mode N] [--watch-addr HEX]"
-				" [--covox] [--turbo-sound] [--border full|short|none]");
+				" [--covox] [--turbo-sound] [--border full|short|none]"
+				" [--trdos-rom FILE] [--disk FILE] [--rom-128 FILE] [--rom-set FILE] [--zx128]"
+				" [--key-script FILE]");
 			return 0;
 		}
 	}
 
-	wbxcore::Machine machine(covox, turbo_sound, border);
+	// The key schedule: "from to mask" lines (frames, and the package's button
+	// mask in hex), for a boot that wants several presses (the 128 menu's
+	// Up + Enter, then TR-DOS's R + Enter).
+	if(key_script_path != nullptr)
+	{
+		FILE* file = std::fopen(key_script_path, "r");
+		if(file == nullptr)
+		{
+			std::fprintf(stderr, "run-native: cannot open %s\n", key_script_path);
+			return 2;
+		}
+		char line[256];
+		while(std::fgets(line, sizeof line, file) != nullptr)
+		{
+			if(line[0] == '#' || line[0] == '\n') continue;
+			KeyPress press{0, 0, 0};
+			if(std::sscanf(line, "%d %d %llx", &press.from, &press.to,
+					reinterpret_cast<unsigned long long*>(&press.mask)) == 3)
+			{
+				key_script.push_back(press);
+			}
+		}
+		std::fclose(file);
+	}
+
+	wbxcore::Machine machine(covox, turbo_sound, border,
+		zx128 ? zxpoly::BoardMode::kZx128 : zxpoly::BoardMode::kZxPoly);
 	if(rom != nullptr && !machine.LoadRomFile(rom))
 	{
 		std::fprintf(stderr, "run-native: cannot load ROM %s (a 16K image is needed)\n", rom);
+		return 2;
+	}
+	if(rom128 != nullptr && !machine.LoadRom128File(rom128))
+	{
+		std::fprintf(stderr, "run-native: cannot load the 128 ROM %s (a 16K image is needed)\n", rom128);
+		return 2;
+	}
+	if(rom_set != nullptr && !machine.LoadRomSetFile(rom_set))
+	{
+		std::fprintf(stderr, "run-native: cannot load the ROM set %s (48K is needed)\n", rom_set);
+		return 2;
+	}
+	if(trdos_rom != nullptr && !machine.LoadTrdosRomFile(trdos_rom))
+	{
+		std::fprintf(stderr, "run-native: cannot load the TR-DOS ROM %s (a 16K image is needed)\n", trdos_rom);
+		return 2;
+	}
+	if(disk != nullptr && !machine.OpenDiskFile(disk))
+	{
+		std::fprintf(stderr, "run-native: cannot load the disk %s (a TRD image is needed)\n", disk);
 		return 2;
 	}
 	if(snapshot != nullptr)
@@ -252,7 +319,15 @@ int main(int argc, char** argv)
 	{
 		if(frame == trace_from) machine.Board().StartPortTrace(true);
 		const bool held = input_from >= 0 && frame >= input_from && (input_to < 0 || frame < input_to);
-		machine.ApplyMask(held ? input_mask : 0);
+		std::uint64_t mask = held ? input_mask : 0;
+		// A key schedule (run-native --key-script): one line per press, "from to
+		// mask", the mask in the package's button order - the way a movie presses
+		// keys, for a menu that wants several.
+		for(std::size_t i = 0; i < key_script.size(); ++i)
+		{
+			if(frame >= key_script[i].from && frame <= key_script[i].to) mask |= key_script[i].mask;
+		}
+		machine.ApplyMask(mask);
 		if(no_int)
 		{
 			machine.Board().RunTStates(zxpoly::kFrameTStates);
@@ -302,12 +377,13 @@ int main(int argc, char** argv)
 	state = MixHash(state, static_cast<std::uint64_t>(frames));
 
 	std::printf("run-native frames=%d tstates=%llu bhash=%016llx mhash=%016llx state=%016llx"
-		" input=%d lag=%d video=%dx%d covox=%d ts=%d\n",
+		" input=%d lag=%d video=%dx%d covox=%d ts=%d disk=%d\n",
 		frames, static_cast<unsigned long long>(tstates),
 		static_cast<unsigned long long>(bhash), static_cast<unsigned long long>(mhash),
 		static_cast<unsigned long long>(state), machine.InputWasRead() ? 1 : 0, lag_frames,
 		machine.VideoWidth(), machine.VideoHeight(),
-		machine.CovoxPresent() ? 1 : 0, machine.TurboSoundPresent() ? 1 : 0);
+		machine.CovoxPresent() ? 1 : 0, machine.TurboSoundPresent() ? 1 : 0,
+		machine.DiskPresent() ? 1 : 0);
 
 	if(dump_state)
 	{

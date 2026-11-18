@@ -12,6 +12,10 @@
     "setting.border.description": "Kolik rámečku obrázek ukazuje: plný je 640x512, krátký 544x416 a žádný je jen papír, 512x384.",
     "setting.border.option.full": "Plný",
     "setting.border.option.short": "Krátký",
-    "setting.border.option.none": "Žádný"
+    "setting.border.option.none": "Žádný",
+    "slot.disk.title": "Disk TR-DOS",
+    "slot.disk.help": "Obraz disku TR-DOS (.trd) ke spuštění: projekt se stane Spectrum 128K, TR-DOS se spustí ze své nabídky a spustí se zaváděcí soubor disku. Potřebuje sadu ROM 128K jako firmware.",
+    "firmware.zx128.display": "Sada ROM ZX-128",
+    "firmware.zx128.description": "ROMky 128K v jednom obrazu 48K: 128 BASIC, 48 BASIC a ROM TR-DOS, každá 16K v tomto pořadí. Jsou Amstradu a Technology Research, dodává je projekt."
   }
 }

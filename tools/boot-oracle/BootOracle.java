@@ -22,6 +22,8 @@ import com.igormaznitsa.zxpoly.components.KeyboardKempstonAndTapeIn;
 import com.igormaznitsa.zxpoly.components.Motherboard;
 import com.igormaznitsa.zxpoly.components.RomData;
 import com.igormaznitsa.zxpoly.components.ZxPolyModule;
+import com.igormaznitsa.zxpoly.components.betadisk.BetaDiscInterface;
+import com.igormaznitsa.zxpoly.components.betadisk.TrDosDisk;
 import com.igormaznitsa.zxpoly.components.sound.Beeper;
 import com.igormaznitsa.zxpoly.components.sound.TurboSoundNedoPc;
 import com.igormaznitsa.zxpoly.components.sound.VolumeProfile;
@@ -118,13 +120,32 @@ public final class BootOracle {
     public static void main(String[] args) throws Exception {
         String romPath = "core/rom/zxpolytest.prom";
         int frames = 2;
+        String rom128 = null;
+        String rom48 = null;
+        String romTrdos = null;
+        String trdPath = null;
+        int trdosAtFrame = -1;
+        boolean boot48 = false;
+        BoardMode boardMode = BoardMode.ZXPOLY;
         for (int i = 0; i < args.length; ++i) {
             if ("--rom".equals(args[i])) romPath = args[++i];
+            else if ("--rom-128".equals(args[i])) rom128 = args[++i];
+            else if ("--rom-48".equals(args[i])) rom48 = args[++i];
+            else if ("--rom-trdos".equals(args[i])) romTrdos = args[++i];
+            else if ("--trd".equals(args[i])) trdPath = args[++i];
+            else if ("--trdos-at".equals(args[i])) trdosAtFrame = Integer.parseInt(args[++i]);
+            else if ("--boot-48".equals(args[i])) boot48 = true;
+            else if ("--board".equals(args[i])) boardMode = BoardMode.valueOf(args[++i].toUpperCase());
             else if ("--frames".equals(args[i])) frames = Integer.parseInt(args[++i]);
             else if ("--no-int".equals(args[i])) noInt = true;
             else if ("--help".equals(args[i])) {
                 System.out.println("usage: BootOracle [--rom FILE] [--frames N] [--no-int]"
-                        + " [--iterations N] [--until-tstates T] [--until-pc HEX] [--snapshot FILE]");
+                        + " [--iterations N] [--until-tstates T] [--until-pc HEX] [--snapshot FILE]"
+                        + " [--rom-128 FILE --rom-48 FILE --rom-trdos FILE] [--trd FILE]");
+                System.out.println("  --rom-128/--rom-48/--rom-trdos: a ROM set with the TR-DOS page,"
+                        + " as the reference's ZX-128 Tr-Dos set has it (three 16K pages).");
+                System.out.println("  --trd: a TR-DOS disk for drive A; the machine starts in TR-DOS"
+                        + " (the 48K ROM selected, PC 0x3D00).");
                 System.out.println("env: BOOT_TRACE_FRAMES, BOOT_TRACE_T=FROM:TO, BOOT_ITER_TRACE=FROM:COUNT,"
                         + " BOOT_RAM_HEAPS, BOOT_DUMP_RAM=FILE, BOOT_DUMP_PAPER=FILE,"
                         + " BOOT_DUMP_BORDER=FILE, BOOT_RENDER_MODE=N, BOOT_DUMP_AUDIO=FILE,"
@@ -134,13 +155,20 @@ public final class BootOracle {
         }
 
         final byte[] romBytes = Files.readAllBytes(Path.of(romPath));
+        // A ROM set with the TR-DOS page (RomData: page 0 the 128 BASIC, page 1
+        // the 48 BASIC, page 2 the TR-DOS ROM, which readAdress reaches at
+        // +0x8000). Without the three the oracle boots the platform's test ROM.
+        final RomData romData = romTrdos != null
+                ? new RomData("trdos-set", Files.readAllBytes(Path.of(rom128)),
+                        Files.readAllBytes(Path.of(rom48)), Files.readAllBytes(Path.of(romTrdos)))
+                : new RomData("zxpolytest.prom", romBytes);
         final Motherboard board = new Motherboard(
                 BorderWidth.FULL,
                 VolumeProfile.EXPONENTIAL,
                 TimingProfile.PENTAGON128,
-                new RomData("zxpolytest.prom", romBytes),
+                romData,
                 null,
-                BoardMode.ZXPOLY,
+                boardMode,
                 false,  // sync repaint
                 false,  // ACB sound scheme
                 false,  // Covox
@@ -155,6 +183,46 @@ public final class BootOracle {
         board.getVideoController().init(false);
         board.set3D00(0, true);
         fillRam(board);
+
+        // The modules hold their CPUs in reset for three iterations after a
+        // system reset, so a start state set before them is cleared again. Run
+        // those steps first, then put the machine where the run wants it.
+        if (boot48 || (trdPath != null && trdosAtFrame < 0)) {
+            for (int i = 0; i < 3; ++i) {
+                step(board, false);
+            }
+        }
+        if (boot48) {
+            // 48K BASIC: 7FFD bit 4 set, the ROM page TR-DOS's 0x3D00 hook lives
+            // in (the 128 menu's own TR-DOS entry starts from BASIC too).
+            board.writeBusIo(board.getModules()[0], 0x7FFD, 0x10);
+        }
+
+        // A TR-DOS disk: insert it in drive A. A cold boot into TR-DOS sets the
+        // 48K ROM and the entry point at 0x3D00, where the module's M1 trap pages
+        // the TR-DOS ROM in (the reference's readMemory); with --trdos-at the
+        // machine boots BASIC first and the jump happens at that frame, which is
+        // what a person pressing TR-DOS does.
+        if (trdPath != null) {
+            final BetaDiscInterface beta = board.getBetaDiskInterface();
+            if (beta == null) {
+                throw new IllegalStateException("the ROM set has no TR-DOS page (--rom-trdos)");
+            }
+            beta.insertDiskIntoDrive(0, new TrDosDisk(null, TrDosDisk.SourceDataType.TRD,
+                    Files.readAllBytes(Path.of(trdPath)), false));
+            // The chip logs its commands at FINE, which a plain run does not show.
+            final java.util.logging.Logger betaLog =
+                    java.util.logging.Logger.getLogger("com.igormaznitsa.zxpoly.components.betadisk");
+            final java.util.logging.Handler handler = new java.util.logging.ConsoleHandler();
+            handler.setLevel(java.util.logging.Level.ALL);
+            betaLog.addHandler(handler);
+            betaLog.setLevel(java.util.logging.Level.ALL);
+            if (trdosAtFrame < 0) {
+                board.writeBusIo(board.getModules()[0], 0x7FFD, 0x10);
+                board.getModules()[0].getCpu().setRegister(Z80.REG_PC, 0x3D00);
+                board.getModules()[0].getCpu().setRegister(Z80.REG_SP, 0x7FF0);
+            }
+        }
 
         // A .zxp snapshot, loaded the way the emulator's own UI loads one: the
         // CPUs and the devices are reset, then FormatZXP writes the registers,
@@ -184,6 +252,24 @@ public final class BootOracle {
         final int inputFrom = Integer.parseInt(System.getenv().getOrDefault("BOOT_INPUT_FROM", "-1"));
         final int inputTo = Integer.parseInt(System.getenv().getOrDefault("BOOT_INPUT_TO", "-1"));
         final String soundScript = System.getenv("BOOT_SOUND_SCRIPT");
+        // A key schedule: "from to mask" lines (frames, and the package's mask
+        // as 0x hexadecimal), OR-ed into the frame's input - the way a movie
+        // presses keys, for a menu that wants several presses.
+        final java.util.List<long[]> keySchedule = new java.util.ArrayList<>();
+        final String keyScript = System.getenv("BOOT_KEY_SCRIPT");
+        if (keyScript != null) {
+            for (final String line : Files.readAllLines(Path.of(keyScript))) {
+                final String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                    continue;
+                }
+                final String[] parts = trimmed.split("\\s+");
+                if (parts.length == 3) {
+                    keySchedule.add(new long[] {
+                        Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.decode(parts[2])});
+                }
+            }
+        }
         final java.util.List<int[]> soundWrites = new java.util.ArrayList<>();
         if (soundScript != null) {
             for (final String line : Files.readAllLines(Path.of(soundScript))) {
@@ -259,7 +345,13 @@ public final class BootOracle {
             // order: the Kempston joystick's five, then the 40 matrix keys.
             final boolean held = inputFrom >= 0 && frame >= inputFrom
                     && (inputTo < 0 || frame < inputTo);
-            applyInput(board, held ? inputMask : 0L);
+            long scheduleMask = 0L;
+            for (final long[] key : keySchedule) {
+                if (frame >= key[0] && frame <= key[1]) {
+                    scheduleMask |= key[2];
+                }
+            }
+            applyInput(board, (held ? inputMask : 0L) | scheduleMask);
             final int target = (frame + 1) * tstatesFrame;
             if (noInt) {
                 while (board.getFrameTiStates() < target) {
@@ -286,6 +378,11 @@ public final class BootOracle {
                 }
                 step(board, true);
                 ++iteration;
+            }
+            if (trdosAtFrame >= 0 && frame == trdosAtFrame) {
+                // What RANDOMIZE USR 15616 does from BASIC: the 48K ROM is selected
+                // and the entry at 0x3D00 pages the TR-DOS ROM in.
+                board.getModules()[0].getCpu().setRegister(Z80.REG_PC, 0x3D00);
             }
             for (final int[] write : soundWrites) {
                 if (write[0] == frame) {

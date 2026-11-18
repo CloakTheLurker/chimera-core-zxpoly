@@ -12,6 +12,10 @@
     "setting.border.description": "Seberapa banyak bingkai yang ditampilkan gambar: penuh 640x512, pendek 544x416 dan tanpa bingkai hanya kertas, 512x384.",
     "setting.border.option.full": "Penuh",
     "setting.border.option.short": "Pendek",
-    "setting.border.option.none": "Tanpa"
+    "setting.border.option.none": "Tanpa",
+    "slot.disk.title": "Disk TR-DOS",
+    "slot.disk.help": "Citra disk TR-DOS (.trd) untuk boot: proyek menjadi Spectrum 128K, TR-DOS mulai dari menunya, dan berkas boot disk dijalankan. Perlu set ROM 128K sebagai firmware.",
+    "firmware.zx128.display": "Set ROM ZX-128",
+    "firmware.zx128.description": "ROM-ROM 128K dalam satu citra 48K: 128 BASIC, 48 BASIC, dan ROM TR-DOS, masing-masing 16K dalam urutan itu. Milik Amstrad dan Technology Research, jadi proyek yang menyediakannya."
   }
 }

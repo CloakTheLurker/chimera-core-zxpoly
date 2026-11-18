@@ -9,11 +9,12 @@
 namespace wbxcore
 {
 
-Machine::Machine(bool covox, bool turbo_sound, zxpoly::BorderWidth border)
+Machine::Machine(bool covox, bool turbo_sound, zxpoly::BorderWidth border, zxpoly::BoardMode mode)
 	: board_(), frames_(0), buttons_(0)
 {
-	// The project's settings, before the first power-on: the board's fit and
-	// the picture's border are not part of the machine's state.
+	// The project's settings, before the first power-on: the board's mode and
+	// fit, and the picture's border are not part of the machine's state.
+	board_.SetMode(mode);
 	board_.Configure(covox, turbo_sound, border);
 	std::memset(video_, 0, sizeof video_);  // the border: black
 	board_.LoadRom(zxpoly::kZxPolyTestRom, static_cast<int>(zxpoly::kZxPolyTestRomSize));
@@ -51,6 +52,64 @@ bool Machine::LoadRomFile(const char* path)
 	if(read != sizeof rom) return false;
 	board_.LoadRom(rom, static_cast<int>(read));
 	return true;
+}
+
+bool Machine::LoadTrdosRomFile(const char* path)
+{
+	// The TR-DOS ROM is one 16K page: the page the M1 trap maps in when a
+	// program calls the 48K ROM's 0x3D00 hook (see Board::OnM1's trap).
+	if(path == nullptr) return false;
+	FILE* file = std::fopen(path, "rb");
+	if(file == nullptr) return false;
+	std::uint8_t rom[0x4000];
+	const size_t read = std::fread(rom, 1, sizeof rom, file);
+	std::fclose(file);
+	if(read != sizeof rom) return false;
+	return board_.LoadTrdosRom(rom, static_cast<int>(read));
+}
+
+bool Machine::LoadRom128File(const char* path)
+{
+	// The 128K's editor ROM page (the ZX-128 menu): page 0 of the reference's
+	// three-page ROM set, the page 7FFD's bit 4 does not select.
+	if(path == nullptr) return false;
+	FILE* file = std::fopen(path, "rb");
+	if(file == nullptr) return false;
+	std::uint8_t rom[0x4000];
+	const size_t read = std::fread(rom, 1, sizeof rom, file);
+	std::fclose(file);
+	if(read != sizeof rom) return false;
+	return board_.LoadRom128(rom, static_cast<int>(read));
+}
+
+bool Machine::LoadRomSetFile(const char* path)
+{
+	// The ZX-128's three 16K pages in one 48K file, in the order ZX-Poly's
+	// RomData takes them: 128 BASIC, 48 BASIC, TR-DOS. This is the image a disk
+	// project supplies - the same file the reference is given as bootstrap.rom.
+	if(path == nullptr) return false;
+	FILE* file = std::fopen(path, "rb");
+	if(file == nullptr) return false;
+	std::uint8_t rom[3 * 0x4000];
+	const size_t read = std::fread(rom, 1, sizeof rom, file);
+	std::fclose(file);
+	if(read != sizeof rom) return false;
+	return board_.LoadRomSet(rom, static_cast<int>(read));
+}
+
+bool Machine::OpenDiskFile(const char* path)
+{
+	// A TRD: the bytes as the file holds them. The board keeps the image in the
+	// machine, so a savestate carries the disk with it.
+	if(path == nullptr) return false;
+	FILE* file = std::fopen(path, "rb");
+	if(file == nullptr) return false;
+	static std::uint8_t disk[zxpoly::BetaDisc::kMaxDiskBytes];
+	const size_t read = std::fread(disk, 1, sizeof disk, file);
+	const bool tooBig = read == sizeof disk && std::fgetc(file) != EOF;
+	std::fclose(file);
+	if(read == 0 || tooBig) return false;
+	return board_.InsertDisk(disk, static_cast<int>(read));
 }
 
 bool Machine::OpenGameFile(const char* path)

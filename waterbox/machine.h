@@ -44,7 +44,8 @@ public:
 	static constexpr int kMaxSnapshotBytes = 640 * 1024;
 
 	Machine(bool covox = false, bool turbo_sound = false,
-		zxpoly::BorderWidth border = zxpoly::BorderWidth::kFull);
+		zxpoly::BorderWidth border = zxpoly::BorderWidth::kFull,
+		zxpoly::BoardMode mode = zxpoly::BoardMode::kZxPoly);
 
 	void Reset();
 	void FrameAdvance();
@@ -67,6 +68,19 @@ public:
 	 * games call the ROM's own routines, and a project supplies it as firmware.
 	 * Returns false when the file is not there or not 16K, leaving the ROM. */
 	bool LoadRomFile(const char* path);
+
+	/** The TR-DOS ROM page (16K) and the disk in drive A. A machine given both
+	 * powers on into TR-DOS (Board::PowerOn). Each returns false when the file
+	 * is not there or is not the size a TRD/ROM has. */
+	bool LoadTrdosRomFile(const char* path);
+	bool LoadRom128File(const char* path);
+	/** The whole three-page set in one file (48K: 128 BASIC, 48 BASIC, TR-DOS),
+	 * the way ZX-Poly loads its ROM (MainForm.loadRom's predefined image). */
+	bool LoadRomSetFile(const char* path);
+	bool OpenDiskFile(const char* path);
+	bool DiskPresent() const { return board_.disk().DiskPresent(); }
+	bool TrdosRomLoaded() const { return board_.TrdosRomLoaded(); }
+	zxpoly::BoardMode Mode() const { return board_.Mode(); }
 
 	std::uint64_t TStates() const;
 	/** Whether the frame that just ran polled the player (see Board::InputRead).

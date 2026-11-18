@@ -70,6 +70,7 @@ for f in \
   "$CORE/core/board.cpp" \
   "$CORE/core/device_layer.cpp" \
   "$CORE/core/sound.cpp" \
+  "$CORE/core/trdos.cpp" \
   "$CORE/core/video.cpp" \
   "$CORE/core/zxp.cpp" \
   "$CORE/core/rom/zxpolytest_rom.cpp" \

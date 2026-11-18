@@ -838,3 +838,52 @@ The settings' texts and the three border labels are keys in all 25 language
 tables of the package (English is the source; the other 24 are AI-assisted and
 have not been reviewed by native speakers, as the rest of the tables' settings
 texts).
+
+## 2026-11-18 - TR-DOS: the 128K board, the beta-disc and a disk boot
+
+The owner asked for TR-DOS so `SpiderCovox.trd` and `fear.trd` run as disks. They
+are ordinary TR-DOS images (a `boot.B` loader, no `ploader.C`), so the platform's
+converter refuses them and they need a real TR-DOS machine.
+
+**How ZX-Poly itself is set up** (`MainForm.loadRom`, `RomLoader`, `RomData`, and
+`extern/zxpoly/current_project_notes.txt`): the ROM is one 48K image of three 16K
+pages - 128 BASIC, 48 BASIC, TR-DOS (`new RomData(url, rom128, rom48, romTrdos)`,
+or a local `bootstrap.rom` cut to three pages) - and the module reads the TR-DOS
+page at `address + 0x8000`. The notes give the recipe for a disk: **Options ->
+ZX-128**, Timing = PENTAGON128, a 128+TR-DOS ROM, the disk in drive A, then
+**Up, Enter** at the 128 menu to enter TR-DOS and **R, Enter** at its prompt.
+
+- **The board.** `BoardMode::kZx128` (the reference's `BoardMode.ZX128`): one CPU
+  (module 0) stepped alone, the frame interrupt withheld by 7FFD's bit 7, the 48
+  and 128 BASIC pages chosen by bit 4, the TR-DOS page paged in by the same M1
+  trap at 0x3D00 and kept while the program runs below 0x4000, the 7FFD banks of
+  the module's own 128K at 0xC000, and no 3D00, mapped-CPU or register logic.
+  `.zxp` projects stay on the platform's board; the boot hash there is unchanged
+  (`cd6fe0879284bfe5`).
+- **The ROM set** is one 48K firmware, `zx128.rom`, in the reference's page order
+  (the same image it wraps), and the disk is a project slot of its own (`disk`,
+  format `trd`) with its firmware required when the slot is filled.
+- **The chip** is `K1818VG93` ported as the state machine it is: a disk turn of
+  four frames with a 4 ms index mark, a sector a sixteenth of a turn, the type-I
+  status (TR00 and the index mark), a read sector positioning the head and then
+  handing over one byte per iteration with the chip's two-byte timeout, a write
+  sector taking the program's bytes the same way, read address's six bytes, and
+  the track commands' paces. Two things were what actually unblocked it: the
+  **index mark** (without it TR-DOS polls status 0x1F forever - every earlier
+  "loop" was this) and a **clean status at the start of the sector commands**
+  (the reference's `resetStatus(false)`).
+
+Measured at 900 frames, both demos boot and run: `SpiderCovox.trd` reaches its
+"COVOX / SPIDER" screen, and `fear.trd` its faces and "PeopLe do..." screen. The
+owner's test then works: SpiderCovox's mixed audio changes with the Covox fitted
+(`mhash` 2ff87d7ab865d0fb plain, 8a546da0068bd998 with `covox`) while its picture
+does not (`bhash` 570129aeac83ba7d in both), and fear's audio changes with the
+TurboSound pair (`ecc7952b7f6db84a` plain, `d144df8146111212` with `turboSound`)
+- as does its picture, which the demo itself draws differently. The gate has a
+disk leg that does exactly that comparison and skips in a checkout without the
+ROM set and the disk. 30 board tests, the chip's timing exercised through a read
+sector, a write sector, a record-not-found and read address.
+
+Not modelled: write track (formatting) reports "not found", and a write sector
+ends the way the chip does - the driver has to send its force interrupt, which
+the test does.

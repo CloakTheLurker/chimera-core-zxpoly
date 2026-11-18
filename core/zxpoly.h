@@ -34,6 +34,18 @@ constexpr int kFrameTStates = 320 * 224;
 constexpr int kIntTStates = 36;
 constexpr int kNmiTStates = 16;
 
+// ---- the board's mode
+
+// Motherboard's BoardMode, the two this core has: the platform's own board (four
+// modules, the 3D00 port, 512K) and a plain 128K Spectrum, which is what a
+// TR-DOS disk needs (one CPU, its own 128K, the 7FFD banks, the 48/128/TR-DOS
+// ROM pages).
+enum class BoardMode
+{
+	kZxPoly,
+	kZx128,
+};
+
 // ---- ports
 
 enum : u16

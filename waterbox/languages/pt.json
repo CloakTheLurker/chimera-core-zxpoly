@@ -12,6 +12,10 @@
     "setting.border.description": "Quanta moldura a imagem mostra: completa é 640x512, curta 544x416 e nenhuma é só o papel, 512x384.",
     "setting.border.option.full": "Completa",
     "setting.border.option.short": "Curta",
-    "setting.border.option.none": "Nenhuma"
+    "setting.border.option.none": "Nenhuma",
+    "slot.disk.title": "Disco TR-DOS",
+    "slot.disk.help": "Uma imagem de disco TR-DOS (.trd) para arrancar: o projeto passa a ser um Spectrum 128K, o TR-DOS arranca do seu menu e o ficheiro de arranque do disco é executado. Precisa do conjunto de ROMs de 128K como firmware.",
+    "firmware.zx128.display": "Conjunto de ROMs ZX-128",
+    "firmware.zx128.description": "As ROMs do 128K numa só imagem de 48K: 128 BASIC, 48 BASIC e a ROM do TR-DOS, 16K cada, por essa ordem. São da Amstrad e da Technology Research, por isso o projeto fornecesse-as."
   }
 }

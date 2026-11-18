@@ -203,6 +203,33 @@ else
   bad m0-refuse "the refusal was not reported (status $_refused_status: $_refused)"
 fi
 
+# A TR-DOS disk, when the checkout has one and the ROM set the reference uses:
+# the machine boots the 128 menu, the key script enters TR-DOS (Up, Enter) and
+# asks for the boot file (R, Enter), and the demo then runs. Both files are
+# local-only, so the leg skips where they are absent. The teeth: the demo's
+# audio has to follow the Covox setting while the picture does not.
+if [ -f "$ROOT/ROMs/SpiderCovox.trd" ] && [ -f "$ROOT/build/zx128.rom" ]; then
+  printf '# Caps Shift+7 (up), Enter, R, Enter\n100 103 0x10000020\n115 118 0x800000000\n150 153 0x40000\n165 168 0x800000000\n' \
+    > "$ROOT/build/trdos-keys.txt"
+  echo "gate: a TR-DOS disk boots its boot file (SpiderCovox.trd)"
+  _plain=$("$NATIVE" --zx128 --rom-set "$ROOT/build/zx128.rom" --disk "$ROOT/ROMs/SpiderCovox.trd" \
+    --key-script "$ROOT/build/trdos-keys.txt" --frames 900 2>&1)
+  _covox=$("$NATIVE" --zx128 --covox --rom-set "$ROOT/build/zx128.rom" --disk "$ROOT/ROMs/SpiderCovox.trd" \
+    --key-script "$ROOT/build/trdos-keys.txt" --frames 900 2>&1)
+  _pb=$(field bhash "$_plain")
+  _cb=$(field bhash "$_covox")
+  _pm=$(field mhash "$_plain")
+  _cm=$(field mhash "$_covox")
+  echo "gate leg m0-disk: plain bhash=$_pb mhash=$_pm covox bhash=$_cb mhash=$_cm"
+  if [ -n "$_pb" ] && [ "$_pb" = "$_cb" ] && [ "$_pm" != "$_cm" ]; then
+    ok m0-disk "the demo boots from the disk and its sound follows the Covox setting"
+  else
+    bad m0-disk "the disk run did not behave ($_plain / $_covox)"
+  fi
+else
+  echo "gate leg m0-disk: skipped - no ROMs/SpiderCovox.trd or build/zx128.rom in this checkout"
+fi
+
 # A savestate is the waterbox arena, so the machine must continue from it
 # exactly: the second half of a run resumed from a state taken at the halfway
 # point must hash the same as the second half of an uninterrupted run.

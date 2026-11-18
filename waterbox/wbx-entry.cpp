@@ -42,6 +42,35 @@ static bool LoadMountedGame(const char* name)
   return g_machine->OpenGameFile("rom");
 }
 
+// The project's slot map, mounted by the engine as "slots":
+// {"<slot>": ["<file>", ...], ...} (session.cpp, ce_project_slots_text). Fills
+// out with the first file of the slot asked for, or leaves it empty.
+static void SlotFile(const char* slot, char* out, size_t out_size)
+{
+  out[0] = 0;
+  FILE* file = std::fopen("slots", "rb");
+  if(!file) return;
+  char text[4096] = {0};
+  const size_t n = std::fread(text, 1, sizeof text - 1, file);
+  std::fclose(file);
+  text[n] = 0;
+  char key[64];
+  std::snprintf(key, sizeof key, "\"%s\"", slot);
+  const char* at = std::strstr(text, key);
+  if(at == nullptr) return;
+  at = std::strchr(at + std::strlen(key), '[');
+  if(at == nullptr) return;
+  at = std::strchr(at, '"');
+  if(at == nullptr) return;
+  ++at;
+  const char* end = std::strchr(at, '"');
+  if(end == nullptr) return;
+  size_t len = static_cast<size_t>(end - at);
+  if(len >= out_size) len = out_size - 1;
+  std::memcpy(out, at, len);
+  out[len] = 0;
+}
+
 // The engine's Init contract (source/engine/source/session.cpp): it calls Init
 // as an int32_t and requires EXACTLY 1 to start; anything else is a refusal, and
 // the frontend then reports "<core> could not load this file". This returned a
@@ -65,11 +94,45 @@ ECL_EXPORT int32_t Init(void) {
     if(std::strcmp(border_name, "short") == 0) border = zxpoly::BorderWidth::kShort;
     else if(std::strcmp(border_name, "none") == 0) border = zxpoly::BorderWidth::kNone;
   }
-  g_machine = new wbxcore::Machine(covox, turbo_sound, border);
+  // A disk in the project's disk slot makes this a 128K Spectrum: TR-DOS is a
+  // 128K program (its init switches the 7FFD banks), so the machine is the
+  // reference's ZX128 board with the 48/128/TR-DOS ROM set, not the platform's
+  // four-CPU board. The slot is read before the machine exists because the mode
+  // is fixed at construction.
+  char diskname[512] = {0};
+  SlotFile("disk", diskname, sizeof diskname);
+  const bool disk_project = diskname[0] != 0;
+  g_machine = new wbxcore::Machine(covox, turbo_sound, border,
+    disk_project ? zxpoly::BoardMode::kZx128 : zxpoly::BoardMode::kZxPoly);
   // A Spectrum ROM the project supplied as firmware, over the built-in test
   // ROM: the platform's games call the ROM's own routines (ATW2 uses its
-  // LDIR;RET at 0x33C3 and its interrupt handler at 0x0038).
+  // LDIR;RET at 0x33C3 and its interrupt handler at 0x0038). For a ZX128
+  // machine this is the 48 BASIC page; the 128 editor page and the TR-DOS page
+  // are loaded below with it.
   g_machine->LoadRomFile("zx48.rom");
+  if(disk_project)
+  {
+    // The 128K's whole ROM set in one 48K image (128 BASIC, 48 BASIC, TR-DOS),
+    // exactly what ZX-Poly loads (MainForm.loadRom / RomData). The machine then
+    // powers on at the 128 menu, and - as the reference's own notes say - TR-DOS
+    // is entered from that menu (Up then Enter) and the disk booted with R.
+    if(!g_machine->LoadRomSetFile("zx128.rom"))
+    {
+      std::snprintf(g_loadError, sizeof g_loadError,
+        "the project mounts a disk, and this core needs the 128K ROM set (zx128.rom: 128, 48 and TR-DOS pages) as firmware");
+      delete g_machine;
+      g_machine = 0;
+      return 0;
+    }
+    if(!g_machine->OpenDiskFile(diskname))
+    {
+      std::snprintf(g_loadError, sizeof g_loadError,
+        "the disk in the project's disk slot could not be read (a TRD image is needed)");
+      delete g_machine;
+      g_machine = 0;
+      return 0;
+    }
+  }
   // "rom.name" is written by the engine when it mounts a file in the project's
   // program slot. Nothing mounted means nothing to load: the machine boots the
   // ROM, which is the ordinary state of a new project.
@@ -82,6 +145,12 @@ ECL_EXPORT int32_t Init(void) {
     std::fclose(romFile);
     romname[n] = 0;
     mounted = romname[0] != 0;
+  }
+  if(mounted && disk_project && std::strcmp(romname, diskname) == 0)
+  {
+    // The engine mounts the first file of the project as "rom" whatever slot it
+    // is in; a disk is not a program, and it is opened through the chip above.
+    mounted = false;
   }
   if(mounted && !LoadMountedGame(romname))
   {

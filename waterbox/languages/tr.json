@@ -12,6 +12,10 @@
     "setting.border.description": "Görüntünün ne kadar kenarlık gösterdiği: tam 640x512, kısa 544x416 ve hiç yalnızca kâğıt, 512x384.",
     "setting.border.option.full": "Tam",
     "setting.border.option.short": "Kısa",
-    "setting.border.option.none": "Hiç"
+    "setting.border.option.none": "Hiç",
+    "slot.disk.title": "TR-DOS diski",
+    "slot.disk.help": "Açılacak bir TR-DOS disk görüntüsü (.trd): proje 128K Spectrum olur, TR-DOS kendi menüsünden başlar ve diskin açılış dosyası çalışır. 128K ROM seti yazılım (firmware) olarak gerekir.",
+    "firmware.zx128.display": "ZX-128 ROM seti",
+    "firmware.zx128.description": "128K'nın ROM'ları tek bir 48K görüntüde: 128 BASIC, 48 BASIC ve TR-DOS ROM'u, bu sırayla 16K'şar. Amstrad ve Technology Research'e ait oldukları için proje sağlar."
   }
 }

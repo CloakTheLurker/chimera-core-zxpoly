@@ -12,6 +12,10 @@
     "setting.border.description": "Сколько рамки показывает изображение: полная — 640x512, короткая — 544x416, без рамки — только бумага, 512x384.",
     "setting.border.option.full": "Полная",
     "setting.border.option.short": "Короткая",
-    "setting.border.option.none": "Нет"
+    "setting.border.option.none": "Нет",
+    "slot.disk.title": "Диск TR-DOS",
+    "slot.disk.help": "Образ диска TR-DOS (.trd) для загрузки: проект становится Spectrum 128K, TR-DOS запускается из своего меню, и выполняется загрузочный файл диска. Нужен набор ROM 128K в качестве прошивки.",
+    "firmware.zx128.display": "Набор ROM ZX-128",
+    "firmware.zx128.description": "ROM-ы 128K одним образом на 48K: 128 BASIC, 48 BASIC и ROM TR-DOS, по 16K в этом порядке. Они принадлежат Amstrad и Technology Research, поэтому их поставляет проект."
   }
 }

@@ -12,6 +12,10 @@
     "setting.border.description": "影像顯示多少邊框：完整為 640x512，簡短為 544x416，無邊框則只有畫面，512x384。",
     "setting.border.option.full": "完整",
     "setting.border.option.short": "簡短",
-    "setting.border.option.none": "無"
+    "setting.border.option.none": "無",
+    "slot.disk.title": "TR-DOS 磁碟",
+    "slot.disk.help": "要啟動的 TR-DOS 磁碟映像（.trd）：專案變成 128K Spectrum，TR-DOS 從其選單啟動，磁碟的啟動檔案執行。需要 128K ROM 集作為韌體。",
+    "firmware.zx128.display": "ZX-128 ROM 集",
+    "firmware.zx128.description": "128K 的 ROM 合為一個 48K 映像：128 BASIC、48 BASIC 和 TR-DOS ROM，各 16K，依此順序。它們屬於 Amstrad 和 Technology Research，因此由專案提供。"
   }
 }

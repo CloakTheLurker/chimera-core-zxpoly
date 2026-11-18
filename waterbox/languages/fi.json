@@ -12,6 +12,10 @@
     "setting.border.description": "Kuinka paljon reunaa kuva näyttää: täysi on 640x512, lyhyt 544x416 ja ei mitään on vain paperi, 512x384.",
     "setting.border.option.full": "Täysi",
     "setting.border.option.short": "Lyhyt",
-    "setting.border.option.none": "Ei mitään"
+    "setting.border.option.none": "Ei mitään",
+    "slot.disk.title": "TR-DOS-levyke",
+    "slot.disk.help": "TR-DOS-levykuva (.trd) käynnistettäväksi: projektista tulee 128K Spectrum, TR-DOS käynnistyy valikostaan ja levyn käynnistystiedosto ajetaan. Tarvitaan 128K:n ROM-sarja firmwarena.",
+    "firmware.zx128.display": "ZX-128 ROM-sarja",
+    "firmware.zx128.description": "128K:n ROMit yhdessä 48K kuvassa: 128 BASIC, 48 BASIC ja TR-DOS-ROM, kukin 16K tässä järjestyksessä. Ne ovat Amstradin ja Technology Researchin, joten projekti toimittaa ne."
   }
 }
