@@ -161,7 +161,8 @@ TR-DOS ROM and no typing (docs/PLAN.md tells the story).
 
 ATW2 also comes as a ready-made BPS patch, `tools/trd-to-zxp/atw2_trd2zxp.bps`,
 which needs neither the jar nor a JDK: apply it to `ROMs/atw2.trd` with any BPS
-tool, or with the applier there, and rename the result to `atw2.zxp`:
+tool, or with the applier there (`python3` here, `python` on Windows), and rename
+the result to `atw2.zxp`:
 
     python3 tools/trd-to-zxp/apply-bps.py tools/trd-to-zxp/atw2_trd2zxp.bps \
         ROMs/atw2.trd ROMs/atw2.zxp

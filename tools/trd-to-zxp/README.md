@@ -17,7 +17,8 @@ converted first. This folder has both ways to do it.
 
 Apply it with any BPS tool (Flips, beat, `MultiPatch`, an online patcher) or
 with the applier here, which needs only Python 3 and checks the patch's three
-checksums:
+checksums (the interpreter is `python3` on Linux and WSL, `python` or `py` on
+Windows):
 
     python3 tools/trd-to-zxp/apply-bps.py tools/trd-to-zxp/atw2_trd2zxp.bps \
         ROMs/atw2.trd ROMs/atw2.zxp
