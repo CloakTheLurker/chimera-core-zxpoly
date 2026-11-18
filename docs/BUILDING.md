@@ -157,9 +157,18 @@ so make one first:
 It reads the disk's loader and its four per-CPU files and writes the machine
 they leave behind with the reference's own snapshot writer, so the result is a
 `.zxp` like the others. It needs the reference jar and a JDK 22 or newer, and no
-TR-DOS ROM and no typing (docs/PLAN.md tells the story). Then a project with
-that `.zxp` in its slot and a 16K Spectrum ROM as the `zx48.rom` firmware plays
-it.
+TR-DOS ROM and no typing (docs/PLAN.md tells the story).
+
+ATW2 also comes as a ready-made BPS patch, `tools/trd-to-zxp/atw2_trd2zxp.bps`,
+which needs neither the jar nor a JDK: apply it to `ROMs/atw2.trd` with any BPS
+tool, or with the applier there, and rename the result to `atw2.zxp`:
+
+    python3 tools/trd-to-zxp/apply-bps.py tools/trd-to-zxp/atw2_trd2zxp.bps \
+        ROMs/atw2.trd ROMs/atw2.zxp
+
+Then a project with that `.zxp` in its slot and a 16K Spectrum ROM as the
+`zx48.rom` firmware plays it. `tools/trd-to-zxp/README.md` has the patch's
+checksums and both routes.
 
 On the command line, the 1.0.0 Windows bundle runs one without the GUI:
 

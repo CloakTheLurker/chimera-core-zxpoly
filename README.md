@@ -24,10 +24,11 @@ differences `docs/PLAN.md` records: the refresh register, a few stack bytes, and
 one edition whose game state drifts).
 
 The editions the platform ships as TR-DOS disks are converted to `.zxp` with
-`tools/trd-to-zxp` (ATW2 runs and plays); the platform's games call the
-machine's ROM, so a project playing one supplies a 16K Spectrum ROM as the
-`zx48.rom` firmware. Without one the core boots its built-in test ROM. Tape and
-disk images themselves are outside the agreed scope.
+`tools/trd-to-zxp` (ATW2 runs and plays, and comes as a ready-made BPS patch as
+well, so the conversion needs no JDK); the platform's games call the machine's
+ROM, so a project playing one supplies a 16K Spectrum ROM as the `zx48.rom`
+firmware. Without one the core boots its built-in test ROM. Tape and disk
+images themselves are outside the agreed scope.
 
 ZX-Poly is a platform of four ZX Spectrum 128s running in parallel on a shared
 512K, each with its own screen, combined into one 16-colour picture. Its games

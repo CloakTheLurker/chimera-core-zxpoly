@@ -632,3 +632,11 @@ are zeroed rather than the TR-DOS session's, and the ~7 KB above the planes is
 whatever the reset left. The game initialises what it uses, which the playable
 screen shows; a state saved by the emulator after the loader ran would carry the
 TR-DOS session's registers instead.
+
+ATW2's conversion also ships as a BPS patch (`tools/trd-to-zxp/atw2_trd2zxp.bps`)
+so it needs neither the reference jar nor a JDK: apply it to `atw2.trd` and
+rename the result to `atw2.zxp`. The patch was checked against the format's
+specification with `tools/trd-to-zxp/apply-bps.py`: source CRC32 `5A0BAB66`,
+target `1BFE0A49`, patch `647DAB2A`, and the target is byte for byte the
+converter's output (`cmp` reports no difference; 524,470 bytes). The applier's
+checksums mean a wrong disk is refused rather than patched into nonsense.
