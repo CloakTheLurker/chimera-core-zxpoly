@@ -7,7 +7,9 @@ converted first. This folder has both ways to do it.
 ## `atw2_trd2zxp.bps` - the ready-made conversion for ATW2
 
 `atw2_trd2zxp.bps` is a BPS patch that turns `ROMs/atw2.trd` into the same
-`atw2.zxp` the converter below writes, byte for byte:
+`atw2.zxp` the converter below writes, byte for byte. It is a delta, not the
+game: applying it needs the disk, whose CRC32 it checks, so it does nothing on
+its own.
 
 | file | size | CRC32 |
 | --- | --- | --- |

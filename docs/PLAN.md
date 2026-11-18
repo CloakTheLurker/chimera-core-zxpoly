@@ -640,3 +640,8 @@ specification with `tools/trd-to-zxp/apply-bps.py`: source CRC32 `5A0BAB66`,
 target `1BFE0A49`, patch `647DAB2A`, and the target is byte for byte the
 converter's output (`cmp` reports no difference; 524,470 bytes). The applier's
 checksums mean a wrong disk is refused rather than patched into nonsense.
+
+The patch stays in the repository by the owner's decision (2026-11-18): it is a
+delta against `atw2.trd`, whose CRC32 it checks, so it does nothing without the
+game's own disk and is not the game itself. That is the reasoning `AGENTS.md`
+records next to the rule that games stay outside the tree.

@@ -71,7 +71,10 @@ miniBox toolchain in `$HOME/mb` where musl's configure needs it.
   (`core/rom/zxpolytest.prom`, GPL-3.0, from the reference's jar) is part of the
   platform and is committed with the array generated from it; the provided games
   stay outside the repository. The ROM a game calls is the project's to supply:
-  the package declares it as the `zx48.rom` firmware and ships none.
+  the package declares it as the `zx48.rom` firmware and ships none. The
+  conversion patches under `tools/trd-to-zxp` (`atw2_trd2zxp.bps`) are the one
+  exception the owner made (2026-11-18): a patch needs the game's own disk, whose
+  CRC32 it checks, so it is not playable on its own and is not the game.
 - **Plain language**, as in the rest of this workspace: write "test" rather than
   "leg", "passes" rather than "is green", and say what was skipped and why.
 - **Commits.** Subject `type(scope): what changed`; body what changed, why, and
