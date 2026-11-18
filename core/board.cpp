@@ -937,6 +937,21 @@ void Board::SetButtons(u64 mask)
 		}
 		key_rows_[row] = bits;
 	}
+
+	// The cursor keys controller (the package's last five buttons): the
+	// Spectrum's own cursor keys, which are Caps Shift held with 7, 6, 5 or 8
+	// for up, down, left and right, and with 0 for fire - the same chords a
+	// person's fingers make. Row 0 bit 0 is Caps Shift, row 3 is 1,2,3,4,5 and
+	// row 4 is 0,9,8,7,6.
+	auto chord = [&](int row, int bit)
+	{
+		key_rows_[row] = static_cast<u8>(key_rows_[row] & ~(1 << bit));
+	};
+	if(mask & (1ull << 45)) { chord(0, 0); chord(4, 3); }   // Up: Caps Shift + 7
+	if(mask & (1ull << 46)) { chord(0, 0); chord(4, 4); }   // Down: Caps Shift + 6
+	if(mask & (1ull << 47)) { chord(0, 0); chord(3, 4); }   // Left: Caps Shift + 5
+	if(mask & (1ull << 48)) { chord(0, 0); chord(4, 2); }   // Right: Caps Shift + 8
+	if(mask & (1ull << 49)) { chord(0, 0); chord(4, 0); }   // Fire: Caps Shift + 0
 }
 
 void Board::WritePort(int module, u16 port, u8 value, int tact)

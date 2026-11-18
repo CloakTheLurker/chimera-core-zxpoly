@@ -16,6 +16,8 @@
     "slot.disk.title": "TR-DOS disk",
     "slot.disk.help": "A TR-DOS disk image (.trd) to boot: the project becomes a 128K Spectrum, TR-DOS starts from its menu, and the disk's boot file runs. It needs the 128K ROM set as firmware.",
     "firmware.zx128.display": "ZX-128 ROM set",
-    "firmware.zx128.description": "The 128K's ROMs in one 48K image: 128 BASIC, 48 BASIC and the TR-DOS ROM, 16K each in that order. Amstrad's and Technology Research's, so the project supplies it."
+    "firmware.zx128.description": "The 128K's ROMs in one 48K image: 128 BASIC, 48 BASIC and the TR-DOS ROM, 16K each in that order. Amstrad's and Technology Research's, so the project supplies it.",
+    "setting.trdos_boot.display": "Boot the disk on its own",
+    "setting.trdos_boot.description": "A project with a disk starts TR-DOS from the 128 menu and runs the disk's boot file by itself. Off, TR-DOS waits at its menu for you to choose."
   }
 }

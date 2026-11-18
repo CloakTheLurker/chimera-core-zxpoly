@@ -6,8 +6,11 @@
     "digits as Number0-Number9, Space, Enter, Shift (merged: a default setup",
     "sends Shift for either Shift key). Gamepad names take the form X1 A.",
     "The Kempston joystick sits on the arrow keys with X to fire; the keyboard",
-    "is bound to itself. Both Shift keys send Shift, so Caps Shift and Symbol",
-    "Shift both answer it - rebind them separately to split them."
+    "is bound to itself, and the cursor keys controller - the Spectrum's own",
+    "Caps Shift + 5/6/7/8 chords, with Caps Shift + 0 for fire - takes the same",
+    "arrow keys, so a project plays with either scheme. Both Shift keys send",
+    "Shift, so Caps Shift and Symbol Shift both answer it - rebind them",
+    "separately to split them."
   ],
   "AllTrollers": {
     "ZX-Poly": {
@@ -55,7 +58,12 @@
       "P2 Symbol Shift": "Shift",
       "P2 M": "M",
       "P2 N": "N",
-      "P2 B": "B"
+      "P2 B": "B",
+      "P1 Cursor Up": "Up",
+      "P1 Cursor Down": "Down",
+      "P1 Cursor Left": "Left",
+      "P1 Cursor Right": "Right",
+      "P1 Cursor Fire": "X"
     }
   }
 }

@@ -1044,6 +1044,47 @@ void TestZx128Board()
 	CHECK(poly.ModuleAt(0).memory().Read(0x0000) == 0x11);
 }
 
+void TestCursorKeys()
+{
+	// The cursor keys controller: the package's last five buttons are the
+	// Spectrum's own chords - Caps Shift (row 0 bit 0) with 7, 6, 5 or 8 for up,
+	// down, left and right, and with 0 for fire. Row 3 is 1,2,3,4,5 and row 4 is
+	// 0,9,8,7,6, so a game reading the keyboard at 0xFE sees the cursor key.
+	Board board;
+	auto row = [&](u8 high)
+	{
+		return board.KeyboardValue(static_cast<u16>(high << 8 | 0xFE));
+	};
+	board.SetButtons(0);
+	CHECK((row(0xFE) & 0x01) != 0);   // Caps Shift up
+	CHECK((row(0xEF) & 0x08) != 0);   // "7" up
+
+	board.SetButtons(1ull << 45);     // Cursor Up
+	CHECK((row(0xFE) & 0x01) == 0);   // Caps Shift held
+	CHECK((row(0xEF) & 0x08) == 0);   // with 7
+
+	board.SetButtons(1ull << 46);     // Cursor Down: Caps + 6 (row 4 bit 4)
+	CHECK((row(0xFE) & 0x01) == 0);
+	CHECK((row(0xEF) & 0x10) == 0);
+
+	board.SetButtons(1ull << 47);     // Cursor Left: Caps + 5 (row 3 bit 4)
+	CHECK((row(0xFE) & 0x01) == 0);
+	CHECK((row(0xF7) & 0x10) == 0);
+
+	board.SetButtons(1ull << 48);     // Cursor Right: Caps + 8 (row 4 bit 2)
+	CHECK((row(0xFE) & 0x01) == 0);
+	CHECK((row(0xEF) & 0x04) == 0);
+
+	board.SetButtons(1ull << 49);     // Cursor Fire: Caps + 0 (row 4 bit 0)
+	CHECK((row(0xFE) & 0x01) == 0);
+	CHECK((row(0xEF) & 0x01) == 0);
+
+	// The Kempston joystick still answers its own port, unaffected.
+	board.SetButtons(1ull << 0);
+	CHECK((board.KeyboardValue(0xFEFE) & 0x01) != 0);
+	CHECK(board.Kempston() == 0x08);
+}
+
 void TestSnapshot()
 {
 	// A minimal .zxp built here: magic and flags, 3D00 and port FE, the four
@@ -1200,6 +1241,7 @@ int main()
 	TestCovox();
 	TestBeeperAndMixer();
 	TestZx128Board();
+	TestCursorKeys();
 	TestBetaDisc();
 	TestTrdosRomTrap();
 	TestButtonMapping();

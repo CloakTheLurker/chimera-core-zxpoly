@@ -16,6 +16,8 @@
     "slot.disk.title": "TR-DOS 磁碟",
     "slot.disk.help": "要啟動的 TR-DOS 磁碟映像（.trd）：專案變成 128K Spectrum，TR-DOS 從其選單啟動，磁碟的啟動檔案執行。需要 128K ROM 集作為韌體。",
     "firmware.zx128.display": "ZX-128 ROM 集",
-    "firmware.zx128.description": "128K 的 ROM 合為一個 48K 映像：128 BASIC、48 BASIC 和 TR-DOS ROM，各 16K，依此順序。它們屬於 Amstrad 和 Technology Research，因此由專案提供。"
+    "firmware.zx128.description": "128K 的 ROM 合為一個 48K 映像：128 BASIC、48 BASIC 和 TR-DOS ROM，各 16K，依此順序。它們屬於 Amstrad 和 Technology Research，因此由專案提供。",
+    "setting.trdos_boot.display": "自動啟動磁碟",
+    "setting.trdos_boot.description": "帶磁碟的專案會從 128 選單啟動 TR-DOS，並自動執行磁碟的啟動檔案。關閉時，TR-DOS 在選單中等待你選擇。"
   }
 }

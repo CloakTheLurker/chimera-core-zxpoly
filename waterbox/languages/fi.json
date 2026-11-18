@@ -16,6 +16,8 @@
     "slot.disk.title": "TR-DOS-levyke",
     "slot.disk.help": "TR-DOS-levykuva (.trd) käynnistettäväksi: projektista tulee 128K Spectrum, TR-DOS käynnistyy valikostaan ja levyn käynnistystiedosto ajetaan. Tarvitaan 128K:n ROM-sarja firmwarena.",
     "firmware.zx128.display": "ZX-128 ROM-sarja",
-    "firmware.zx128.description": "128K:n ROMit yhdessä 48K kuvassa: 128 BASIC, 48 BASIC ja TR-DOS-ROM, kukin 16K tässä järjestyksessä. Ne ovat Amstradin ja Technology Researchin, joten projekti toimittaa ne."
+    "firmware.zx128.description": "128K:n ROMit yhdessä 48K kuvassa: 128 BASIC, 48 BASIC ja TR-DOS-ROM, kukin 16K tässä järjestyksessä. Ne ovat Amstradin ja Technology Researchin, joten projekti toimittaa ne.",
+    "setting.trdos_boot.display": "Käynnistä levy itsestään",
+    "setting.trdos_boot.description": "Levyllinen projekti käynnistää TR-DOSin 128-valikosta ja ajaa levyn käynnistystiedoston itse. Pois päältä TR-DOS odottaa valikossaan valintaasi."
   }
 }

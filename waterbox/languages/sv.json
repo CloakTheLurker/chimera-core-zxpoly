@@ -16,6 +16,8 @@
     "slot.disk.title": "TR-DOS-disk",
     "slot.disk.help": "En TR-DOS-diskavbildning (.trd) att starta: projektet blir en 128K Spectrum, TR-DOS startar från sin meny och diskens startfil körs. 128K-ROM-uppsättningen behövs som firmware.",
     "firmware.zx128.display": "ZX-128 ROM-uppsättning",
-    "firmware.zx128.description": "128K-maskinens ROM:er i en enda 48K-avbildning: 128 BASIC, 48 BASIC och TR-DOS-ROM:en, 16K vardera i den ordningen. De är Amstrads och Technology Researchs, så projektet tillhandahåller dem."
+    "firmware.zx128.description": "128K-maskinens ROM:er i en enda 48K-avbildning: 128 BASIC, 48 BASIC och TR-DOS-ROM:en, 16K vardera i den ordningen. De är Amstrads och Technology Researchs, så projektet tillhandahåller dem.",
+    "setting.trdos_boot.display": "Starta disken själv",
+    "setting.trdos_boot.description": "Ett projekt med en disk startar TR-DOS från 128-menyn och kör diskens startfil själv. Av: TR-DOS väntar i sin meny på ditt val."
   }
 }

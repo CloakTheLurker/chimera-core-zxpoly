@@ -16,6 +16,8 @@
     "slot.disk.title": "Đĩa TR-DOS",
     "slot.disk.help": "Ảnh đĩa TR-DOS (.trd) để khởi động: dự án trở thành Spectrum 128K, TR-DOS khởi động từ menu của nó và tệp khởi động của đĩa được chạy. Cần bộ ROM 128K làm firmware.",
     "firmware.zx128.display": "Bộ ROM ZX-128",
-    "firmware.zx128.description": "ROM của máy 128K trong một ảnh 48K: 128 BASIC, 48 BASIC và ROM TR-DOS, mỗi cái 16K theo thứ tự đó. Chúng thuộc Amstrad và Technology Research, nên dự án cung cấp."
+    "firmware.zx128.description": "ROM của máy 128K trong một ảnh 48K: 128 BASIC, 48 BASIC và ROM TR-DOS, mỗi cái 16K theo thứ tự đó. Chúng thuộc Amstrad và Technology Research, nên dự án cung cấp.",
+    "setting.trdos_boot.display": "Tự khởi động đĩa",
+    "setting.trdos_boot.description": "Dự án có đĩa sẽ khởi động TR-DOS từ menu 128 và tự chạy tệp khởi động của đĩa. Khi tắt, TR-DOS chờ ở menu để bạn chọn."
   }
 }

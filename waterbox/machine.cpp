@@ -9,13 +9,15 @@
 namespace wbxcore
 {
 
-Machine::Machine(bool covox, bool turbo_sound, zxpoly::BorderWidth border, zxpoly::BoardMode mode)
+Machine::Machine(bool covox, bool turbo_sound, zxpoly::BorderWidth border, zxpoly::BoardMode mode,
+	bool trdos_boot)
 	: board_(), frames_(0), buttons_(0)
 {
 	// The project's settings, before the first power-on: the board's mode and
 	// fit, and the picture's border are not part of the machine's state.
 	board_.SetMode(mode);
 	board_.Configure(covox, turbo_sound, border);
+	trdos_boot_ = trdos_boot;
 	std::memset(video_, 0, sizeof video_);  // the border: black
 	board_.LoadRom(zxpoly::kZxPolyTestRom, static_cast<int>(zxpoly::kZxPolyTestRomSize));
 	board_.PowerOn();
@@ -145,10 +147,24 @@ void Machine::ApplyMask(std::uint64_t mask)
 {
 	// The engine's packed mask: bit i is the i-th declared button, in the
 	// package's order (the Kempston joystick's five, then the 40 keys of the
-	// platform's half-row layout). The board turns it into the keyboard matrix
-	// and the Kempston port.
+	// platform's half-row layout, then the cursor keys). The auto TR-DOS boot
+	// adds its own presses on top, so a disk project boots its disk on its own
+	// while the person's keys still reach the machine.
+	if(trdos_boot_) mask |= AutoTrdosMask(frames_);
 	buttons_ = mask;
 	board_.SetButtons(mask);
+}
+
+std::uint64_t Machine::AutoTrdosMask(std::uint64_t frame)
+{
+	// Up (Caps Shift + 7) and Enter at the 128 menu, then R and Enter at the
+	// TR-DOS prompt: the frames the reference's own notes use, with the keys
+	// held a few frames each so the ROM's scan sees them.
+	if(frame >= 100 && frame <= 103) return (1ull << 5) | (1ull << 28);
+	if(frame >= 115 && frame <= 118) return 1ull << 35;
+	if(frame >= 150 && frame <= 153) return 1ull << 18;
+	if(frame >= 165 && frame <= 168) return 1ull << 35;
+	return 0;
 }
 
 void Machine::SetButton(int index, bool held)

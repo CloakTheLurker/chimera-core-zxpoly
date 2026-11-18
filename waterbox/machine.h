@@ -45,7 +45,8 @@ public:
 
 	Machine(bool covox = false, bool turbo_sound = false,
 		zxpoly::BorderWidth border = zxpoly::BorderWidth::kFull,
-		zxpoly::BoardMode mode = zxpoly::BoardMode::kZxPoly);
+		zxpoly::BoardMode mode = zxpoly::BoardMode::kZxPoly,
+		bool trdos_boot = false);
 
 	void Reset();
 	void FrameAdvance();
@@ -98,10 +99,17 @@ public:
 private:
 	void Paint();
 
+	/** The auto TR-DOS boot, as input: the keys a person presses at the 128 menu
+	 * (Up, Enter) and at the TR-DOS prompt (R, Enter), at the frames the menu
+	 * and the prompt are up. The bits are the package's button order: Caps
+	 * Shift 5, "7" 28, Enter 35, "R" 18. */
+	static std::uint64_t AutoTrdosMask(std::uint64_t frame);
+
 	zxpoly::Board board_;
 	std::uint32_t video_[kMaxVideoWidth * kMaxVideoHeight];  // BGRA, the engine's format
 	std::uint8_t snapshot_[kMaxSnapshotBytes];         // the loaded .zxp, if any
 	int snapshot_size_ = 0;
+	bool trdos_boot_ = false;
 	std::uint64_t frames_;
 	std::uint64_t buttons_;
 };

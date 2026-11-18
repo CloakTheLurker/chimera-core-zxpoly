@@ -16,6 +16,8 @@
     "slot.disk.title": "Disco TR-DOS",
     "slot.disk.help": "Un'immagine disco TR-DOS (.trd) da avviare: il progetto diventa uno Spectrum 128K, TR-DOS parte dal suo menu e viene eseguito il file di avvio del disco. Serve il set di ROM 128K come firmware.",
     "firmware.zx128.display": "Set di ROM ZX-128",
-    "firmware.zx128.description": "Le ROM del 128K in un'unica immagine da 48K: 128 BASIC, 48 BASIC e la ROM TR-DOS, 16K ciascuna in quest'ordine. Sono di Amstrad e di Technology Research, quindi le fornisce il progetto."
+    "firmware.zx128.description": "Le ROM del 128K in un'unica immagine da 48K: 128 BASIC, 48 BASIC e la ROM TR-DOS, 16K ciascuna in quest'ordine. Sono di Amstrad e di Technology Research, quindi le fornisce il progetto.",
+    "setting.trdos_boot.display": "Avvia il disco da solo",
+    "setting.trdos_boot.description": "Un progetto con un disco avvia TR-DOS dal menu 128 ed esegue da solo il file di avvio del disco. Disattivato, TR-DOS attende nel suo menu la tua scelta."
   }
 }

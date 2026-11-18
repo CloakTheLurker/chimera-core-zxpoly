@@ -110,12 +110,23 @@ The project supplies the 128K's ROM set as one 48K firmware, `zx128.rom`, in the
 order ZX-Poly's `RomData` uses - 16K of 128 BASIC, 16K of 48 BASIC, 16K of
 TR-DOS - which is the same image the reference is given as `bootstrap.rom`
 (`RomSource.ZX128_*` names the archives it fetches it from). The core loads it,
-inserts the disk, and powers on at the 128 menu; as the reference's own notes
-say, TR-DOS is entered from that menu (**Up**, **Enter**) and the disk's boot
-file started with **R**, **Enter** at the TR-DOS prompt.
+inserts the disk, and powers on at the 128 menu. With the **auto TR-DOS boot**
+setting on (its default) the core presses the keys the reference's notes give -
+**Up, Enter** at the menu and **R, Enter** at the TR-DOS prompt - and the disk's
+boot file starts by itself; off, TR-DOS waits at its menu for a person.
 
-The harness presses those keys from a schedule:
+`tools/make-zx128-rom.py` builds that image from the reference's own set:
 
+    tools/make-zx128-rom.py --from-zip UKV12F5.ZIP build/zx128.rom
+
+It prints each page's SHA1 and the image's; the set the package pins is
+`F8427EB2083815E06B4BAE1F7370EBCEF95D7FB2` (a different set is accepted and
+shown as unrecognised, and the pin is unchanged).
+
+The harness presses those keys from a schedule, or lets the core's auto boot do
+it:
+
+    run-native --zx128 --trdos-boot --rom-set build/zx128.rom --disk ROMs/SpiderCovox.trd --frames 900
     run-native --zx128 --rom-set build/zx128.rom --disk ROMs/SpiderCovox.trd \
       --key-script build/trdos-keys.txt --frames 900
 

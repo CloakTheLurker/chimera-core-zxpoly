@@ -16,6 +16,8 @@
     "slot.disk.title": "Диск TR-DOS",
     "slot.disk.help": "Образ диска TR-DOS (.trd) для завантаження: проєкт стає Spectrum 128K, TR-DOS запускається зі свого меню, і виконується завантажувальний файл диска. Потрібен набір ROM 128K як прошивка.",
     "firmware.zx128.display": "Набір ROM ZX-128",
-    "firmware.zx128.description": "ROM-и 128K одним образом на 48K: 128 BASIC, 48 BASIC і ROM TR-DOS, по 16K у цьому порядку. Вони належать Amstrad і Technology Research, тож їх надає проєкт."
+    "firmware.zx128.description": "ROM-и 128K одним образом на 48K: 128 BASIC, 48 BASIC і ROM TR-DOS, по 16K у цьому порядку. Вони належать Amstrad і Technology Research, тож їх надає проєкт.",
+    "setting.trdos_boot.display": "Завантажувати диск сам",
+    "setting.trdos_boot.description": "Проєкт із диском запускає TR-DOS з меню 128 і сам виконує завантажувальний файл диска. Вимкнено: TR-DOS чекає у своєму меню на ваш вибір."
   }
 }

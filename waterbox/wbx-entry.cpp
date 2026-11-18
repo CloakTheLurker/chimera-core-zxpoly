@@ -102,8 +102,11 @@ ECL_EXPORT int32_t Init(void) {
   char diskname[512] = {0};
   SlotFile("disk", diskname, sizeof diskname);
   const bool disk_project = diskname[0] != 0;
+  // The auto TR-DOS boot: a disk project presses the keys that enter TR-DOS and
+  // start the disk's boot file by itself, unless the project turns it off.
+  const bool trdos_boot = disk_project && wbx_setting_bool("trdosBoot", 1) != 0;
   g_machine = new wbxcore::Machine(covox, turbo_sound, border,
-    disk_project ? zxpoly::BoardMode::kZx128 : zxpoly::BoardMode::kZxPoly);
+    disk_project ? zxpoly::BoardMode::kZx128 : zxpoly::BoardMode::kZxPoly, trdos_boot);
   // A Spectrum ROM the project supplied as firmware, over the built-in test
   // ROM: the platform's games call the ROM's own routines (ATW2 uses its
   // LDIR;RET at 0x33C3 and its interrupt handler at 0x0038). For a ZX128

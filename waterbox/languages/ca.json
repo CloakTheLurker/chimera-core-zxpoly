@@ -16,6 +16,8 @@
     "slot.disk.title": "Disc TR-DOS",
     "slot.disk.help": "Una imatge de disc TR-DOS (.trd) per arrencar: el projecte esdevé un Spectrum de 128K, el TR-DOS s'inicia des del seu menú i s'executa el fitxer d'arrencada del disc. Cal el joc de ROMs de 128K com a firmware.",
     "firmware.zx128.display": "Joc de ROMs ZX-128",
-    "firmware.zx128.description": "Les ROMs del 128K en una sola imatge de 48K: 128 BASIC, 48 BASIC i la ROM del TR-DOS, 16K cadascuna en aquest ordre. Són d'Amstrad i de Technology Research, així que les aporta el projecte."
+    "firmware.zx128.description": "Les ROMs del 128K en una sola imatge de 48K: 128 BASIC, 48 BASIC i la ROM del TR-DOS, 16K cadascuna en aquest ordre. Són d'Amstrad i de Technology Research, així que les aporta el projecte.",
+    "setting.trdos_boot.display": "Arrenca el disc sol",
+    "setting.trdos_boot.description": "Un projecte amb disc inicia el TR-DOS des del menú de 128 i executa el fitxer d'arrencada del disc tot sol. Desactivat, el TR-DOS espera al seu menú que trieu."
   }
 }

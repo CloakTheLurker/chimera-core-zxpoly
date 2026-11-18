@@ -839,6 +839,36 @@ tables of the package (English is the source; the other 24 are AI-assisted and
 have not been reviewed by native speakers, as the rest of the tables' settings
 texts).
 
+## 2026-11-18 - The cursor keys, the auto boot and the ROM set tool
+
+Four things the owner asked for on top of TR-DOS:
+
+- **The cursor keys controller.** The package's last five buttons (bits 45-49,
+  appended so every existing mask keeps its meaning) are the Spectrum's own
+  cursor keys: Caps Shift held with 7, 6, 5 or 8 for up, down, left and right,
+  and with 0 for fire. `Board::SetButtons` turns them into those two matrix keys
+  each, so a game that reads the keyboard at 0xFE plays on the arrow keys, and a
+  project can use either scheme - the Kempston joystick or the cursor keys.
+  `default_keybinds.json` binds both to the arrow keys.
+- **The auto TR-DOS boot** (`trdosBoot`, on by default): a disk project presses
+  the keys itself - Up and Enter at the 128 menu, R and Enter at the TR-DOS
+  prompt - as input at frames 100, 115, 150 and 165, three frames each. Because
+  it is the machine's input, a person's keys still reach it, and the run is the
+  same machine as pressing them by hand: `--trdos-boot` and `--key-script` give
+  the same state at 900 frames (`312ebc17800048a1`), which is what the gate's
+  disk leg now compares.
+- **`tools/make-zx128-rom.py`** builds the 48K ROM set (`zx128.rom`) from a folder
+  or from the archive the reference fetches (`UKV12F5.ZIP`), printing each page's
+  hash; the reference's set reproduces the pinned
+  `F8427EB2083815E06B4BAE1F7370EBCEF95D7FB2` exactly.
+- **The README** is restructured: the status is its own section, with the
+  settings, the cursor keys and the disk boot in it, and "What a project supplies"
+  says which firmware a `.zxp` project and a disk project need.
+
+31 board tests (the cursor chords are one; broken once and seen red by removing
+the Up chord) and the gate's disk leg now runs the auto boot against the key
+script.
+
 ## 2026-11-18 - TR-DOS: the 128K board, the beta-disc and a disk boot
 
 The owner asked for TR-DOS so `SpiderCovox.trd` and `fear.trd` run as disks. They

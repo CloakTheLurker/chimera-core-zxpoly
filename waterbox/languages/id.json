@@ -16,6 +16,8 @@
     "slot.disk.title": "Disk TR-DOS",
     "slot.disk.help": "Citra disk TR-DOS (.trd) untuk boot: proyek menjadi Spectrum 128K, TR-DOS mulai dari menunya, dan berkas boot disk dijalankan. Perlu set ROM 128K sebagai firmware.",
     "firmware.zx128.display": "Set ROM ZX-128",
-    "firmware.zx128.description": "ROM-ROM 128K dalam satu citra 48K: 128 BASIC, 48 BASIC, dan ROM TR-DOS, masing-masing 16K dalam urutan itu. Milik Amstrad dan Technology Research, jadi proyek yang menyediakannya."
+    "firmware.zx128.description": "ROM-ROM 128K dalam satu citra 48K: 128 BASIC, 48 BASIC, dan ROM TR-DOS, masing-masing 16K dalam urutan itu. Milik Amstrad dan Technology Research, jadi proyek yang menyediakannya.",
+    "setting.trdos_boot.display": "Boot disk sendiri",
+    "setting.trdos_boot.description": "Proyek dengan disk memulai TR-DOS dari menu 128 dan menjalankan berkas boot disk dengan sendirinya. Nonaktif, TR-DOS menunggu di menunya untuk pilihan Anda."
   }
 }

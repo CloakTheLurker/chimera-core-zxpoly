@@ -16,6 +16,8 @@
     "slot.disk.title": "TR-DOS ディスク",
     "slot.disk.help": "起動する TR-DOS ディスクイメージ (.trd)。プロジェクトは 128K Spectrum になり、TR-DOS がメニューから起動し、ディスクのブートファイルが実行されます。128K の ROM セットをファームウェアとして用意する必要があります。",
     "firmware.zx128.display": "ZX-128 ROM セット",
-    "firmware.zx128.description": "128K の ROM を 1 つの 48K イメージにまとめたもの: 128 BASIC、48 BASIC、TR-DOS ROM を各 16K、この順に。Amstrad と Technology Research のものなので、プロジェクトで用意します。"
+    "firmware.zx128.description": "128K の ROM を 1 つの 48K イメージにまとめたもの: 128 BASIC、48 BASIC、TR-DOS ROM を各 16K、この順に。Amstrad と Technology Research のものなので、プロジェクトで用意します。",
+    "setting.trdos_boot.display": "ディスクを自動で起動",
+    "setting.trdos_boot.description": "ディスクのあるプロジェクトは 128 のメニューから TR-DOS を起動し、ディスクのブートファイルを自動で実行します。オフのときは TR-DOS のメニューで選択を待ちます。"
   }
 }

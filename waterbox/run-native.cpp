@@ -76,6 +76,7 @@ int main(int argc, char** argv)
 	const char* key_script_path = nullptr;
 	const char* disk = nullptr;
 	bool zx128 = false;
+	bool trdos_boot = false;
 	struct KeyPress
 	{
 		int from;
@@ -154,6 +155,7 @@ int main(int argc, char** argv)
 		else if(std::strcmp(argv[i], "--rom-set") == 0 && i + 1 < argc) rom_set = argv[++i];
 		else if(std::strcmp(argv[i], "--key-script") == 0 && i + 1 < argc) key_script_path = argv[++i];
 		else if(std::strcmp(argv[i], "--zx128") == 0) zx128 = true;
+		else if(std::strcmp(argv[i], "--trdos-boot") == 0) trdos_boot = true;
 		else if(std::strcmp(argv[i], "--disk") == 0 && i + 1 < argc) disk = argv[++i];
 		else if(std::strcmp(argv[i], "--turbo-sound") == 0) turbo_sound = true;
 		else if(std::strcmp(argv[i], "--border") == 0 && i + 1 < argc)
@@ -173,7 +175,7 @@ int main(int argc, char** argv)
 				" [--sound-script FILE] [--snapshot FILE] [--rom FILE] [--render-mode N] [--watch-addr HEX]"
 				" [--covox] [--turbo-sound] [--border full|short|none]"
 				" [--trdos-rom FILE] [--disk FILE] [--rom-128 FILE] [--rom-set FILE] [--zx128]"
-				" [--key-script FILE]");
+				" [--trdos-boot] [--key-script FILE]");
 			return 0;
 		}
 	}
@@ -204,7 +206,7 @@ int main(int argc, char** argv)
 	}
 
 	wbxcore::Machine machine(covox, turbo_sound, border,
-		zx128 ? zxpoly::BoardMode::kZx128 : zxpoly::BoardMode::kZxPoly);
+		zx128 ? zxpoly::BoardMode::kZx128 : zxpoly::BoardMode::kZxPoly, trdos_boot);
 	if(rom != nullptr && !machine.LoadRomFile(rom))
 	{
 		std::fprintf(stderr, "run-native: cannot load ROM %s (a 16K image is needed)\n", rom);

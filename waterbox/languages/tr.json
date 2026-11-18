@@ -16,6 +16,8 @@
     "slot.disk.title": "TR-DOS diski",
     "slot.disk.help": "Açılacak bir TR-DOS disk görüntüsü (.trd): proje 128K Spectrum olur, TR-DOS kendi menüsünden başlar ve diskin açılış dosyası çalışır. 128K ROM seti yazılım (firmware) olarak gerekir.",
     "firmware.zx128.display": "ZX-128 ROM seti",
-    "firmware.zx128.description": "128K'nın ROM'ları tek bir 48K görüntüde: 128 BASIC, 48 BASIC ve TR-DOS ROM'u, bu sırayla 16K'şar. Amstrad ve Technology Research'e ait oldukları için proje sağlar."
+    "firmware.zx128.description": "128K'nın ROM'ları tek bir 48K görüntüde: 128 BASIC, 48 BASIC ve TR-DOS ROM'u, bu sırayla 16K'şar. Amstrad ve Technology Research'e ait oldukları için proje sağlar.",
+    "setting.trdos_boot.display": "Diski kendi başına aç",
+    "setting.trdos_boot.description": "Diskli bir proje TR-DOS'u 128 menüsünden başlatır ve diskin açılış dosyasını kendi çalıştırır. Kapalıyken TR-DOS menüsünde seçiminizi bekler."
   }
 }

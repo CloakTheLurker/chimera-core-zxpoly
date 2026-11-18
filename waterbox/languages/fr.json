@@ -16,6 +16,8 @@
     "slot.disk.title": "Disquette TR-DOS",
     "slot.disk.help": "Une image de disquette TR-DOS (.trd) à démarrer : le projet devient un Spectrum 128K, TR-DOS démarre depuis son menu et le fichier d'amorçage de la disquette s'exécute. Il faut le jeu de ROMs 128K en firmware.",
     "firmware.zx128.display": "Jeu de ROMs ZX-128",
-    "firmware.zx128.description": "Les ROMs du 128K en une seule image de 48K : 128 BASIC, 48 BASIC et la ROM TR-DOS, 16K chacune dans cet ordre. Elles sont d'Amstrad et de Technology Research, le projet les fournit."
+    "firmware.zx128.description": "Les ROMs du 128K en une seule image de 48K : 128 BASIC, 48 BASIC et la ROM TR-DOS, 16K chacune dans cet ordre. Elles sont d'Amstrad et de Technology Research, le projet les fournit.",
+    "setting.trdos_boot.display": "Démarrer la disquette seul",
+    "setting.trdos_boot.description": "Un projet avec une disquette lance TR-DOS depuis le menu 128 et exécute seul le fichier d'amorçage de la disquette. Désactivé, TR-DOS attend dans son menu que vous choisissiez."
   }
 }

@@ -16,6 +16,8 @@
     "slot.disk.title": "TR-DOS-Diskette",
     "slot.disk.help": "Ein TR-DOS-Diskettenabbild (.trd) zum Starten: das Projekt wird ein 128K-Spectrum, TR-DOS startet aus seinem Menü und die Startdatei der Diskette läuft. Nötig ist der 128K-ROM-Satz als Firmware.",
     "firmware.zx128.display": "ZX-128-ROM-Satz",
-    "firmware.zx128.description": "Die ROMs des 128K in einem 48K-Abbild: 128 BASIC, 48 BASIC und das TR-DOS-ROM, je 16K in dieser Reihenfolge. Sie sind von Amstrad und Technology Research, das Projekt liefert sie."
+    "firmware.zx128.description": "Die ROMs des 128K in einem 48K-Abbild: 128 BASIC, 48 BASIC und das TR-DOS-ROM, je 16K in dieser Reihenfolge. Sie sind von Amstrad und Technology Research, das Projekt liefert sie.",
+    "setting.trdos_boot.display": "Diskette selbst starten",
+    "setting.trdos_boot.description": "Ein Projekt mit Diskette startet TR-DOS aus dem 128-Menü und führt die Startdatei der Diskette selbst aus. Aus: TR-DOS wartet in seinem Menü auf Ihre Wahl."
   }
 }

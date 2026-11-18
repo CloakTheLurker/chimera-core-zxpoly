@@ -16,6 +16,8 @@
     "slot.disk.title": "TR-DOS-disk",
     "slot.disk.help": "Een TR-DOS-schijfimage (.trd) om te starten: het project wordt een 128K Spectrum, TR-DOS start vanuit zijn menu en het opstartbestand van de schijf wordt uitgevoerd. De 128K-ROM-set is nodig als firmware.",
     "firmware.zx128.display": "ZX-128-ROM-set",
-    "firmware.zx128.description": "De ROMs van de 128K in één 48K-image: 128 BASIC, 48 BASIC en de TR-DOS-ROM, elk 16K in die volgorde. Ze zijn van Amstrad en Technology Research, dus het project levert ze."
+    "firmware.zx128.description": "De ROMs van de 128K in één 48K-image: 128 BASIC, 48 BASIC en de TR-DOS-ROM, elk 16K in die volgorde. Ze zijn van Amstrad en Technology Research, dus het project levert ze.",
+    "setting.trdos_boot.display": "De schijf zelf starten",
+    "setting.trdos_boot.description": "Een project met een schijf start TR-DOS vanuit het 128-menu en voert het opstartbestand van de schijf zelf uit. Uit: TR-DOS wacht in zijn menu op je keuze."
   }
 }

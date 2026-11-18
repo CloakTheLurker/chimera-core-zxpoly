@@ -204,27 +204,33 @@ else
 fi
 
 # A TR-DOS disk, when the checkout has one and the ROM set the reference uses:
-# the machine boots the 128 menu, the key script enters TR-DOS (Up, Enter) and
-# asks for the boot file (R, Enter), and the demo then runs. Both files are
-# local-only, so the leg skips where they are absent. The teeth: the demo's
-# audio has to follow the Covox setting while the picture does not.
+# the machine boots the 128 menu, the auto boot presses Up and Enter to enter
+# TR-DOS and R and Enter to start the boot file, and the demo then runs. Both
+# files are local-only, so the leg skips where they are absent. The teeth: the
+# demo's audio has to follow the Covox setting while the picture does not, and
+# the auto boot has to be the same machine as the same run with the keys.
 if [ -f "$ROOT/ROMs/SpiderCovox.trd" ] && [ -f "$ROOT/build/zx128.rom" ]; then
   printf '# Caps Shift+7 (up), Enter, R, Enter\n100 103 0x10000020\n115 118 0x800000000\n150 153 0x40000\n165 168 0x800000000\n' \
     > "$ROOT/build/trdos-keys.txt"
   echo "gate: a TR-DOS disk boots its boot file (SpiderCovox.trd)"
-  _plain=$("$NATIVE" --zx128 --rom-set "$ROOT/build/zx128.rom" --disk "$ROOT/ROMs/SpiderCovox.trd" \
-    --key-script "$ROOT/build/trdos-keys.txt" --frames 900 2>&1)
-  _covox=$("$NATIVE" --zx128 --covox --rom-set "$ROOT/build/zx128.rom" --disk "$ROOT/ROMs/SpiderCovox.trd" \
+  _plain=$("$NATIVE" --zx128 --trdos-boot --rom-set "$ROOT/build/zx128.rom" \
+    --disk "$ROOT/ROMs/SpiderCovox.trd" --frames 900 2>&1)
+  _covox=$("$NATIVE" --zx128 --trdos-boot --covox --rom-set "$ROOT/build/zx128.rom" \
+    --disk "$ROOT/ROMs/SpiderCovox.trd" --frames 900 2>&1)
+  _keys=$("$NATIVE" --zx128 --rom-set "$ROOT/build/zx128.rom" --disk "$ROOT/ROMs/SpiderCovox.trd" \
     --key-script "$ROOT/build/trdos-keys.txt" --frames 900 2>&1)
   _pb=$(field bhash "$_plain")
   _cb=$(field bhash "$_covox")
   _pm=$(field mhash "$_plain")
   _cm=$(field mhash "$_covox")
+  _ps=$(field state "$_plain")
+  _ks=$(field state "$_keys")
   echo "gate leg m0-disk: plain bhash=$_pb mhash=$_pm covox bhash=$_cb mhash=$_cm"
-  if [ -n "$_pb" ] && [ "$_pb" = "$_cb" ] && [ "$_pm" != "$_cm" ]; then
-    ok m0-disk "the demo boots from the disk and its sound follows the Covox setting"
+  if [ -n "$_pb" ] && [ "$_pb" = "$_cb" ] && [ "$_pm" != "$_cm" ] && [ -n "$_ps" ] \
+    && [ "$_ps" = "$_ks" ]; then
+    ok m0-disk "the demo boots from the disk by itself, its sound follows the Covox setting, and the auto boot is the key presses"
   else
-    bad m0-disk "the disk run did not behave ($_plain / $_covox)"
+    bad m0-disk "the disk run did not behave ($_plain / $_covox / $_keys)"
   fi
 else
   echo "gate leg m0-disk: skipped - no ROMs/SpiderCovox.trd or build/zx128.rom in this checkout"
