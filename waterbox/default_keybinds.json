@@ -5,12 +5,12 @@
     "is played by default. Key names are what Chimera sends: letters as-is,",
     "digits as Number0-Number9, Space, Enter, Shift (merged: a default setup",
     "sends Shift for either Shift key). Gamepad names take the form X1 A.",
-    "The Kempston joystick sits on the arrow keys with X to fire; the keyboard",
-    "is bound to itself, and the cursor keys controller - the Spectrum's own",
-    "Caps Shift + 5/6/7/8 chords, with Caps Shift + 0 for fire - takes the same",
-    "arrow keys, so a project plays with either scheme. Both Shift keys send",
-    "Shift, so Caps Shift and Symbol Shift both answer it - rebind them",
-    "separately to split them."
+    "The three players take the arrow keys between them: the Kempston joystick",
+    "(X fires) and the cursor keys controller - the Spectrum's own Caps Shift +",
+    "5/6/7/8 chords, with Caps Shift + 0 for fire - share the arrows, so a",
+    "project plays with either scheme. The keyboard is bound to itself. Both",
+    "Shift keys send Shift, so Caps Shift and Symbol Shift both answer it -",
+    "rebind them separately to split them."
   ],
   "AllTrollers": {
     "ZX-Poly": {
@@ -59,11 +59,11 @@
       "P2 M": "M",
       "P2 N": "N",
       "P2 B": "B",
-      "P1 Cursor Up": "Up",
-      "P1 Cursor Down": "Down",
-      "P1 Cursor Left": "Left",
-      "P1 Cursor Right": "Right",
-      "P1 Cursor Fire": "X"
+      "P3 Up": "Up",
+      "P3 Down": "Down",
+      "P3 Left": "Left",
+      "P3 Right": "Right",
+      "P3 Fire": "X"
     }
   }
 }

@@ -334,10 +334,11 @@ public:
 	void SetKeyRow(int row, u8 bits) { key_rows_[row & 7] = bits; }
 	u8 KeyboardValue(u16 port) const;
 
-	// ---- input: the package's 45 buttons as one mask. Bits 0-4 are the
-	// Kempston joystick (up, down, left, right, fire) and bits 5-44 the 40 keys
-	// of the matrix in the platform's half-row order, which is the order the
-	// package declares and what movies record.
+	// ---- input: the package's 50 buttons as one mask. Bits 0-4 are the Kempston
+	// joystick (up, down, left, right, fire), bits 5-44 the 40 keys of the
+	// keyboard matrix in the platform's half-row order, and bits 45-49 the
+	// cursor keys controller, which is its own player in the package and reaches
+	// the same matrix as Caps Shift held with 7/6/5/8 and 0.
 	void SetButtons(u64 mask);
 	u8 Kempston() const { return kempston_; }
 

@@ -30,10 +30,11 @@ of it is measured against the Java emulator it comes from:
 - **The settings** are the project's: a Covox at port 0xFB and the TurboSound
   pair (both off by default, as the reference ships them), and the border width -
   full (640x512), short (544x416) or none (512x384).
-- **The input** is 45 buttons driving the keyboard matrix and the Kempston port,
-  plus a cursor keys controller: the Spectrum's own Caps Shift + 5/6/7/8 chords,
-  with Caps Shift + 0 for fire, so a game that reads the cursor keys plays on the
-  same arrow keys.
+- **The input** is 50 buttons in three players - the Kempston joystick, the
+  keyboard, and the cursor keys controller: the Spectrum's own Caps Shift +
+  5/6/7/8 chords, with Caps Shift + 0 for fire. Each player is its own column in
+  Chimera's Controller Config, and the arrow keys drive both the Kempston and the
+  cursor keys, so a game plays with either scheme.
 - **Projects.** A `.zxp` snapshot in the program slot loads and runs, so the
   platform's games start; a `.trd` disk in the disk slot runs as a TR-DOS disk on
   a 128K Spectrum, and with the auto boot on (the default) it enters TR-DOS from

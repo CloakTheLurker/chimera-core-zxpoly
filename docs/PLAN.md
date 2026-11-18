@@ -848,8 +848,12 @@ Four things the owner asked for on top of TR-DOS:
   cursor keys: Caps Shift held with 7, 6, 5 or 8 for up, down, left and right,
   and with 0 for fire. `Board::SetButtons` turns them into those two matrix keys
   each, so a game that reads the keyboard at 0xFE plays on the arrow keys, and a
-  project can use either scheme - the Kempston joystick or the cursor keys.
-  `default_keybinds.json` binds both to the arrow keys.
+  project can use either scheme - the Kempston joystick or the cursor keys. They
+  are the package's **third player** (`"players"` in the input declaration, named
+  "Cursor keys" in `playerNames`), so Chimera gives them their own column in
+  Controller Config and their own group in TAStudio's piano roll, and
+  `default_keybinds.json` puts the Kempston and the cursor keys both on the
+  arrow keys.
 - **The auto TR-DOS boot** (`trdosBoot`, on by default): a disk project presses
   the keys itself - Up and Enter at the 128 menu, R and Enter at the TR-DOS
   prompt - as input at frames 100, 115, 150 and 165, three frames each. Because

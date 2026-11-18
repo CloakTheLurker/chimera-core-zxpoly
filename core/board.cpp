@@ -912,11 +912,12 @@ u8 Board::KeyboardValue(u16 port) const
 
 void Board::SetButtons(u64 mask)
 {
-	// The package's 45 buttons: the Kempston joystick (bits 0-4, in the order
-	// up, down, left, right, fire) and then the 40 keys of the matrix in the
+	// The package's 50 buttons: the Kempston joystick (bits 0-4, in the order
+	// up, down, left, right, fire), the 40 keys of the matrix (bits 5-44) in the
 	// platform's half-row order, which is KeyboardKempstonAndTapeIn's ZXKEY_*
-	// layout: row 0 is Caps Shift, Z, X, C, V, and so on to row 7's Space,
-	// Symbol Shift, M, N, B.
+	// layout (row 0 is Caps Shift, Z, X, C, V, and so on to row 7's Space,
+	// Symbol Shift, M, N, B), and the cursor keys controller (bits 45-49), the
+	// Spectrum's own Caps Shift chords.
 	kempston_ = 0;
 	if(mask & (1ull << 0)) kempston_ = static_cast<u8>(kempston_ | 0x08);  // up
 	if(mask & (1ull << 1)) kempston_ = static_cast<u8>(kempston_ | 0x04);  // down
