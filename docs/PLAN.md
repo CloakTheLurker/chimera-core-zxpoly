@@ -645,3 +645,12 @@ The patch stays in the repository by the owner's decision (2026-11-18): it is a
 delta against `atw2.trd`, whose CRC32 it checks, so it does nothing without the
 game's own disk and is not the game itself. That is the reasoning `AGENTS.md`
 records next to the rule that games stay outside the tree.
+
+The firmware declaration names the ROM by SHA1 (`5EA7C2B8...`, the 1982 48K
+image) rather than by size alone. Two reasons, one of them measured: the
+Firmware window then has one expected file instead of a list of releases, and
+the owner hit a 1.0.0 frontend crash restoring that window's scroll position in
+a long list (fixed in the fork as `86058435`); and a project that supplies the
+usual dump has it recognised rather than asked about. A different 16K dump is
+still accepted, shown as unrecognised - the engine's own rule that a good dump
+may be one the package never saw - so the pin guides, it does not refuse.

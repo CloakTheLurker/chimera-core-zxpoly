@@ -30,8 +30,11 @@ put it, or write something like `atw2.patched`. **Rename the result to
 `atw2.zxp`** - the core and Chimera pick the core by that extension.
 
 Playing it still needs the machine's ROM: add `atw2.zxp` to a project's program
-slot and give the project a 16K Spectrum ROM as the `zx48.rom` firmware (see
-"Turning a disk edition into a .zxp" in `docs/BUILDING.md`).
+slot and give the project a 16K Spectrum ROM as the `zx48.rom` firmware (the
+1982 48K image, SHA1 `5EA7C2B824672E914525D1D5C419D71B84A426A2`; the package
+names it by that hash, and a different dump is accepted but shown as
+unrecognised). See "Turning a disk edition into a .zxp" in
+`docs/BUILDING.md`.
 
 ## `TrdToZxp.java` - the converter, for any edition
 
