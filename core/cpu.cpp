@@ -82,11 +82,13 @@ int Cpu::StepOnce(const Signals& signals)
 			if(allows)
 			{
 				nmi_trigger_ = false;
+				ResetHalt();
 				Nmi();
 			}
 		}
 		else
 		{
+			ResetHalt();
 			Int();
 		}
 	}
@@ -112,9 +114,15 @@ int Cpu::StepOnce(const Signals& signals)
 	return spent;
 }
 
-void Cpu::ResetCpu()
+void Cpu::ResetHalt()
 {
-	// eZ80::Reset clears the CPU and also clears the board's port handler, so
+	if(!halted) return;
+	halted = 0;
+	pc = static_cast<u16>(pc + 1);
+}
+
+void Cpu::ResetCpu()
+{	// eZ80::Reset clears the CPU and also clears the board's port handler, so
 	// it is put back afterwards. Memory, bus and step handlers are untouched.
 	HandlerIo(nullptr);
 	xZ80::eZ80::Reset();

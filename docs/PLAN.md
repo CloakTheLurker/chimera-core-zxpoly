@@ -683,3 +683,47 @@ the CSX 1.0.0 contract suites pass 17 and 14. The sound differential is
 untouched, because the generated pairs are unchanged - only the rate that says
 how fast they arrive. What was not measured here: listening to a device, which
 the reasoning above and the owner's report have to stand on until someone does.
+
+## 2026-11-18 - the halted CPU's return address
+
+The owner reported that Alien8's title screen answered neither Enter nor Space.
+The machine was not deaf: with the 48K ROM (the .zxp needs one) every key came
+back from the port - 0xBFFE read 0xBE with Enter held, 0xBF otherwise, on all
+four modules - and the read came from the ROM's own KEY-SCAN, exactly as in the
+reference. The two machines were byte for byte the same at the frame before the
+press.
+
+The first difference was one instruction wide, in the ROM's PAUSE (`0x1F3D`):
+PAUSE waits for the "new key" flag by HALTing and testing the flag after each
+frame's interrupt. The reference leaves the HALT, checks the flag and leaves the
+PAUSE; this port stayed on the HALT for ever. The cause is where the two agree
+too well: the reference's `doHalt` steps PC back onto the HALT opcode, and the
+port's wrapper keeps PC there as well - but the reference's `_resetHalt`, which
+every interrupt and NMI runs first, then steps PC *past* the HALT before the
+return address is pushed. The vendored `eZ80::Int` pushes PC as it stands, so
+every interrupt returned to the HALT, the flag was never re-read, and any wait
+built on HALT (the ROM's PAUSE, a game's keyboard wait) never ended. A key could
+be read and the machine would still wait for it.
+
+`Cpu::ResetHalt` now does what `_resetHalt` does - PC+1 and clear the halt - and
+`StepOnce` calls it before `Int`/`Nmi`. The test in `core/tests/test_board.cpp`
+is a six-instruction ROM program (XOR A; EI; HALT; INC A; LD (0x8000),A; HALT)
+with RETI at 0x0038: without the fix the byte stays 0 and PC stays on the HALT,
+with it the instruction after the HALT runs. 24 tests.
+
+Measured after the change:
+
+- Alien8 with the 48K ROM, Enter held at frames 300-400: the game starts (PC in
+  0xBC0x, the title screen gone), and at frame 700 the 512K and the picture are
+  byte for byte the reference's - **0 RAM bytes, 0 paper bytes** - with only the
+  register file differing at the frame cut.
+- The six editions at 120 and 300 frames: flyshark and OFCZXPOLY exact; Alien8
+  and ComandoQuatro 0 RAM bytes and the refresh register (Alien8 was 3 bytes
+  before this change); buratino the same 512K and picture, one instruction apart
+  at the cut; SummerSanta2022 unchanged (8 bytes and the drift the earlier entry
+  records, which is the per-prefix stepping departure).
+- The boot (test ROM) at 60 and 210 frames: exact. The gate's 6 legs and
+  `meson test`'s 3 suites pass.
+- ATW2 with the 48K ROM at 300 frames: the picture is the reference's and 108 RAM
+  bytes differ - the same number before this change, so that is the earlier,
+  separate difference and not this one.

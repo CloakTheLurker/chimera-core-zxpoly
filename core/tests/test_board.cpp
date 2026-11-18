@@ -10,6 +10,8 @@
  *   - an NMI raised while a slave is parked is still delivered when it is
  *     released: the CPU latches the edge, as the reference's Z80 does;
  *   - a halt in one module notifies the CPUs its register 1 names;
+ *   - a HALTed CPU whose interrupt is taken resumes at the instruction after
+ *     the HALT, which is how the ROM's PAUSE waits for a key;
  *   - the register window returns registers 1-3 as instructions after a local
  *     reset, then clears them;
  *   - the master's mapped-CPU port window reads and writes the mapped CPU's
@@ -229,8 +231,35 @@ void TestHaltNotify()
 	CHECK(m0.cpu().PC() == 0x0038);  // the halt cycle re-fetches the HALT itself
 }
 
-void TestRegisterWindow()
+void TestHaltResumesAfterInterrupt()
 {
+	// A program in the machine's ROM: XOR A, EI, HALT, INC A, LD (0x8000),A,
+	// HALT; the interrupt handler at 0x0038 is RETI. The frame's interrupt must
+	// return to the instruction after the HALT, so A becomes 1 and lands in
+	// memory. A machine that steps back onto the HALT instead re-enters it after
+	// every interrupt and never reaches INC A - which is what a game waiting in
+	// the ROM's PAUSE for a key saw: the key was read, the wait never ended.
+	Board board;
+	u8 rom[kRomSize] = {};
+	const u8 program[] = {0xAF, 0xFB, 0x76, 0x3C, 0x32, 0x00, 0x80, 0x76};
+	for(int i = 0; i < static_cast<int>(sizeof program); ++i) rom[i] = program[i];
+	rom[0x38] = 0xED;   // RETI
+	rom[0x39] = 0x4D;
+	board.LoadRom(rom, kRomSize);
+	board.PowerOn();
+	Module& m0 = board.ModuleAt(0);
+	CHECK(m0.cpu().PC() == 0x0000);
+
+	board.RunFrame();   // XOR A, EI, HALT, then the frame's interrupt
+	CHECK(m0.cpu().PC() == 0x0038);              // in the handler
+	CHECK(m0.cpu().Halted() == false);
+	board.RunFrame();   // RETI, INC A, LD (0x8000),A, HALT
+	CHECK(board.ReadRam(0x08000) == 1);          // the instruction after the HALT ran
+	CHECK(m0.cpu().Halted());                    // and the program's own HALT holds
+	CHECK(m0.cpu().PC() == 0x0007);
+}
+
+void TestRegisterWindow(){
 	Board board;
 	Settle(board);
 	Module& m0 = board.ModuleAt(0);
@@ -794,6 +823,7 @@ int main()
 	TestStepOrder();
 	TestSlavesParked();
 	TestHaltNotify();
+	TestHaltResumesAfterInterrupt();
 	TestRegisterWindow();
 	TestMappedCpuExchange();
 	TestFrameInterrupt();

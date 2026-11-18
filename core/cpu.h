@@ -59,6 +59,13 @@ public:
 	// Reset, without dropping the board's port handler (eZ80::Reset does).
 	void ResetCpu();
 
+	// Z80._resetHalt, which every interrupt and NMI does first: a CPU that is
+	// halted is left with its PC on the HALT opcode (see StepOnce), so the
+	// interrupt steps it past, and the handler returns to the instruction
+	// after the HALT. Without it a HALT-based wait (the ROM's PAUSE, a game
+	// waiting for a key) re-enters the HALT after every interrupt for ever.
+	void ResetHalt();
+
 	// ---- state, for the module's status ports and for savestates
 
 	u16 AF() const { return static_cast<u16>(af); }
