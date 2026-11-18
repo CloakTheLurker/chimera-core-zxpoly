@@ -143,11 +143,13 @@ indices instead.
   supplies one as firmware: `zx48.rom`, a 16K Spectrum ROM image. The platform's
   games call the ROM's own routines (ATW2 uses its `LDIR;RET` at 0x33C3 and its
   interrupt handler at 0x0038), so a project playing one needs it. The
-  declaration names the image by SHA1 - `5EA7C2B824672E914525D1D5C419D71B84A426A2`,
-  the 1982 48K ROM - so the Firmware window lists one expected file rather than
-  a list of releases (which is also how a 1.0.0 frontend's scroll restore stays
-  out of trouble). A different dump of the same size is accepted and shown as
-  unrecognised rather than refused: a good dump may be one the core never saw.
+  declaration names the image by SHA1 -
+  `5EA7C2B824672E914525D1D5C419D71B84A426A2`, the 1982 48K ROM - and a file's
+  hash is its identity to the Firmware window, not its name: put the ROM
+  anywhere the window searches and the ZX-Poly row comes up found, without being
+  chosen (which is also how a 1.0.0 frontend's crash while choosing a file stays
+  out of the way). A different 16K dump is accepted and shown as unrecognised
+  rather than refused: a good dump may be one the core never saw.
 - Savestates resume the machine exactly (the waterbox arena carries it; the
   gate's `m0-state` legs prove it), but the engine's own savestate container is
   the frontend's business and is not exercised by this repository's tests.

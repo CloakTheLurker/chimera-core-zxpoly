@@ -647,10 +647,12 @@ game's own disk and is not the game itself. That is the reasoning `AGENTS.md`
 records next to the rule that games stay outside the tree.
 
 The firmware declaration names the ROM by SHA1 (`5EA7C2B8...`, the 1982 48K
-image) rather than by size alone. Two reasons, one of them measured: the
-Firmware window then has one expected file instead of a list of releases, and
-the owner hit a 1.0.0 frontend crash restoring that window's scroll position in
-a long list (fixed in the fork as `86058435`); and a project that supplies the
-usual dump has it recognised rather than asked about. A different 16K dump is
-still accepted, shown as unrecognised - the engine's own rule that a good dump
-may be one the package never saw - so the pin guides, it does not refuse.
+image) rather than by size alone, for two reasons. The window identifies a
+firmware file by its hash, not by its name, so the owner's ROM is found where it
+lies and the row comes up green without anything being chosen - and choosing a
+file from a long list is where a 1.0.0 frontend crashed while restoring the
+window's scroll position (fixed in the fork as `86058435`). A project that
+supplies the usual dump also has it recognised rather than questioned. A
+different 16K dump is still accepted and shown as unrecognised - the engine's
+own rule that a good dump may be one the package never saw - so the pin guides,
+it does not refuse.
