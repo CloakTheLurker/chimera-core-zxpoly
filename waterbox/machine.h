@@ -3,7 +3,7 @@
  * Milestone 6: the board, the CPU, the picture, the sound, the input and the
  * `.zxp` snapshots are real. What the adapter promises is the shape of the
  * machine (one frame per call, a fixed 640x512 picture, 960 stereo pairs per
- * frame at 48 kHz, the 512K as memory) and that a loaded snapshot runs.
+ * frame at 46,875 Hz, the 512K as memory) and that a loaded snapshot runs.
  */
 #pragma once
 
@@ -19,14 +19,19 @@ class Machine
 public:
 	// The package declares these three, and GetVideoWidth/Height and
 	// GetAudioSampleCount report them: the paper (512x384) sits in the full
-	// border; a frame is 71,680 T-states at 3.5 MHz. The sound is 960 stereo
-	// pairs at a nominal 48 kHz, which is the reference's model
-	// (SndBufferContainer's 48000/50 samples per frame); the engine resamples
-	// the 48 kHz for playback.
+	// border; a frame is 71,680 T-states at 3.5 MHz, 20.48 ms. The sound is 960
+	// stereo pairs over that frame, so the rate the pairs are sampled at is
+	// 46,875 Hz - see kAudioRate; the engine resamples that for playback.
 	static constexpr int kVideoWidth = 640;
 	static constexpr int kVideoHeight = 512;
 	static constexpr int kAudioPairsPerFrame = zxpoly::kSamplesPerFrame;
-	static constexpr int kAudioRate = 48000;
+	/** The rate the pairs are sampled at: 960 pairs over a frame of 71,680
+	 * T-states at 3.5 MHz is 46,875 Hz exactly. Declaring 48,000 made the
+	 * engine resample as if a frame were 20 ms while the machine's frame is
+	 * 20.48 ms, so the frontend's queue starved by 2.3% a second and repeated
+	 * buffers (a pitch that wobbles). The reference mixes at 48,000 for a
+	 * wall-clock 50 Hz frame; this machine's frame is the Pentagon one. */
+	static constexpr int kAudioRate = 46875;
 	static constexpr int kRamBytes = zxpoly::kRamSize;
 	static constexpr int kVsyncNumerator = 3125;  // 3,500,000 / 71,680, reduced
 	static constexpr int kVsyncDenominator = 64;

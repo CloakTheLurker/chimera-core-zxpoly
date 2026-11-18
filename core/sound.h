@@ -11,10 +11,12 @@
  *   - the mixer is the ABC TurboSound one: left = TS A + AY A, right = TS C +
  *     AY C, middle = beeper + AY B + TS B, with the middle at 0.7 of its value
  *     and the whole scaled for five 0..255 channels;
- *   - a frame is 960 stereo pairs at a nominal 48 kHz (the reference's
- *     SAMPLES_PER_INT = 48000/50), and the sample a level starts at is
- *     round(tstates * 960 / 71680), so the samples are the reference's, not a
- *     resampling of them. The engine resamples 48 kHz for playback.
+ *   - a frame is 960 stereo pairs (the reference's SAMPLES_PER_INT = 48000/50),
+ *     and the sample a level starts at is round(tstates * 960 / 71680), so the
+ *     samples are the reference's, not a resampling of them. Over this machine's
+ *     71,680-T frame that is 46,875 Hz, which is the rate the package declares;
+ *     the reference mixes at 48 kHz for a wall-clock 50 Hz frame, and the engine
+ *     resamples the declared rate for playback.
  *
  * The reference seeds the AY counter phase from System.nanoTime() when a chip
  * resets, so its own runs differ from each other; here the counters start at 0,
@@ -28,7 +30,7 @@
 namespace zxpoly
 {
 
-constexpr int kSamplesPerFrame = 960;   // 48,000 / 50, the reference's frame rate
+constexpr int kSamplesPerFrame = 960;   // the reference's 48,000 / 50, over 71,680 T
 constexpr int kSoundChannels = 8;
 
 // VolumeProfile.EXPONENTIAL: the platform's default profile, which is what the

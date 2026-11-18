@@ -370,11 +370,13 @@ The sound is the machine's own, ported from `Beeper`, `TurboSoundNedoPc`,
   stepped by the master's T-states, and the mixer sums them: left = TS A + AY A,
   right = TS C + AY C, middle = beeper + AY B + TS B at 0.7, scaled for five
   0..255 channels.
-- **The samples**: 960 stereo pairs per frame at a nominal 48 kHz, which is the
-  reference's `SND_FREQ / 50`. The sample a level starts at is
+- **The samples**: 960 stereo pairs per frame, which is the reference's
+  `SND_FREQ / 50`. The sample a level starts at is
   round(tstates * 960 / 71680), so the core produces the reference's samples, not
-  a resampling of them; the package declares `rate: 48000` and
-  `samplesPerFrame: 960`, and the engine resamples 48 kHz for playback and
+  a resampling of them; the package declares `samplesPerFrame: 960` and the rate
+  those pairs are sampled at, 46,875 Hz (it said 48,000 until 2026-11-18, when
+  the frontend's playback showed why that is the wrong number: see the entry at
+  the end of this document), and the engine resamples that for playback and
   encoding. This replaces milestone 0's 903 pairs at 44.1 kHz, which was the
   wrong model (71,680 T is 20.48 ms, not 20).
 - **The AY clock**: the chips are stepped with the master's *steps*, not its
@@ -656,3 +658,28 @@ supplies the usual dump also has it recognised rather than questioned. A
 different 16K dump is still accepted and shown as unrecognised - the engine's
 own rule that a good dump may be one the package never saw - so the pin guides,
 it does not refuse.
+
+## 2026-11-18 - the sound rate the package declares
+
+The package declared `rate: 48000` with `samplesPerFrame: 960`, which is the
+reference's model: its buffer holds 48000/50 pairs per interrupt and its frame
+is driven by a 50 Hz wall clock. This machine's frame is the Pentagon one,
+71,680 T at 3.5 MHz = 20.48 ms, and the core fills the same 960 pairs for it, so
+the pairs are sampled at 960 / 0.02048 = 46,875 Hz. The declared 48,000 was
+therefore a promise the core did not keep.
+
+Chimera resamples from the declared rate to 44,100 and plays one frame's worth
+per frame: 960 x 44,100/48,000 = 882 pairs a frame at 48.828 frames a second =
+43,066 Hz of sound into a 44,100 Hz device. A device fed 2.3% short every second
+repeats buffers to keep up, and that is heard as a pitch that wobbles rather
+than one that is a little flat. The owner reported exactly that.
+
+The fix is the honest number: `rate: 46875`, which is 960 pairs over 20.48 ms
+to the sample. The engine then resamples 46,875 to 44,100 - 903 pairs a frame -
+and a frame's worth fills the device exactly at the machine's frame rate.
+
+Measured: the package rebuilds and Chimera's `test-packages` passes 24 of 24;
+the CSX 1.0.0 contract suites pass 17 and 14. The sound differential is
+untouched, because the generated pairs are unchanged - only the rate that says
+how fast they arrive. What was not measured here: listening to a device, which
+the reasoning above and the owner's report have to stand on until someone does.
