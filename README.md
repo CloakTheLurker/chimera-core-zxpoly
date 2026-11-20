@@ -14,14 +14,16 @@ kept in `extern/zxpoly` as the specification for the machine and as the
 reference the ported CPU is compared with.
 
 **This is an unofficial core.** It is not in Chimera's `official-cores.json`,
-nothing publishes it automatically, and Chimera downloads nothing itself. A
-package is built locally from a clean checkout; none is attached to a release.
+nothing publishes it automatically, and Chimera downloads nothing itself.
+Releases are cut by hand from a clean build at the commit; see
+[Publishing](#publishing).
 
 ## Install
 
-1. Build the package from a clean checkout - see [Building](#building).
-2. Put `dist/zxpoly-<commit>.chimeraCore` in Chimera's `Cores` folder (**File >
-   Core Manager** shows where that is).
+1. Download `zxpoly-<commit>.chimeraCore` from this repository's **Releases**,
+   or build it from a clean checkout - see [Building](#building).
+2. Put it in Chimera's `Cores` folder (**File > Core Manager** shows where that
+   is).
 3. Supply the firmware and the game a project needs - see [What a project
    supplies](#what-a-project-supplies).
 
@@ -103,6 +105,18 @@ waterbox/build-package.sh -r ../chimera        # dist/zxpoly-<commit>.chimeraCor
 ```
 
 `build-all.sh` fetches and builds the miniBox guest toolchain on its first run.
+
+## Publishing
+
+There is no publish job and no schedule. A release is cut by hand from a
+package built at a clean commit; the package stamps the commit and the commit's
+date, and a tree with uncommitted or untracked files stamps `-dirty` (and one
+with no git history `+local`), neither of which is released:
+
+- tag `nightly-YYYY-MM-DD`, immutable once pushed;
+- asset `zxpoly-<commit>.chimeraCore`;
+- notes that say what changed, what a project must supply, and what was not
+  proved.
 
 ## Licence
 
