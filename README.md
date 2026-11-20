@@ -1,7 +1,7 @@
 # chimera-core-zxpoly
 
 ZX-Poly as a core for [Chimera](https://github.com/ToolAssisted-run/chimera), the
-frontend for tool-assisted speedruns. It will produce one file,
+frontend for tool-assisted speedruns. It builds one file,
 `zxpoly-<version>.chimeraCore`, that goes in Chimera's `Cores` folder.
 
 ZX-Poly is a platform of four ZX Spectrum 128s running in parallel on a shared
@@ -13,10 +13,27 @@ Upstream: [raydac/zxpoly](https://github.com/raydac/zxpoly) 2.4.1 (GPL-3.0),
 kept in `extern/zxpoly` as the specification for the machine and as the
 reference the ported CPU is compared with.
 
+**This is an unofficial core.** It is not in Chimera's `official-cores.json`,
+nothing publishes it automatically, and Chimera downloads nothing itself. A
+package is built locally from a clean checkout; none is attached to a release.
+
+## Install
+
+1. Build the package from a clean checkout - see [Building](#building).
+2. Put `dist/zxpoly-<commit>.chimeraCore` in Chimera's `Cores` folder (**File >
+   Core Manager** shows where that is).
+3. Supply the firmware and the game a project needs - see [What a project
+   supplies](#what-a-project-supplies).
+
+The package runs on Windows x86-64 and Linux x86-64, and states so in its
+`runsOn`; Chimera refuses it on any other system. A package built from a tree
+with tracked modifications stamps `-dirty`, and one with no git history stamps
+`+local`; neither is the package a checkout at a commit builds.
+
 ## Status
 
-**Complete for the agreed scope.** Milestone 7 of the port is done, and every part
-of it is measured against the Java emulator it comes from:
+**Complete for the agreed scope.** Every milestone of the port is done, and every
+part of it is measured against the Java emulator it comes from:
 
 - **The machine.** The four-CPU board, its 512K, registers, ports and frame clock
   are built and tested; the Z80 running on it has been compared instruction for
@@ -69,17 +86,27 @@ the measurement behind it.
 
 ## Building
 
-See [docs/BUILDING.md](docs/BUILDING.md). In short, in WSL Ubuntu:
+See [docs/BUILDING.md](docs/BUILDING.md) for the requirements, the differential
+runs and the traps. In short, in WSL Ubuntu:
 
 ```sh
-tools/fetch-zxpoly.sh
+tools/fetch-zxpoly.sh                          # the reference, for the differentials
 meson setup build/native . && meson compile -C build/native
 meson test -C build/native
 ```
 
+The package is built beside a Chimera checkout (`../chimera` below):
+
+```sh
+tools/wsl/build-all.sh                         # native, guest, host driver, gate
+waterbox/build-package.sh -r ../chimera        # dist/zxpoly-<commit>.chimeraCore
+```
+
+`build-all.sh` fetches and builds the miniBox guest toolchain on its first run.
+
 ## Licence
 
-This repository, and the package it will build, is free software under the GNU
+This repository, and the package it builds, is free software under the GNU
 General Public License, version 3 or later. The full text is in `COPYING`, and
 `LICENSE` says what is covered and what it is built from. Upstream and the
 vendored Z80 are GPL-3.0-or-later too.

@@ -25,10 +25,12 @@ General Public License, version 3 or later. The full text is in COPYING.
 - **Brotli**, MIT, vendored inside `cpu/tests/3rdparty/brotli/` and linked into
   the test runner only (not into the core).
 - **the miniBox guest kit** (musl libc and emulibc), MIT, the toolchain the
-  core will be built with: not used yet.
+  guest build links against.
 - **GNU libstdc++**, GPL-3.0-or-later with the GCC Runtime Library Exception
   3.1, when the core is built as C++.
 
-No game, no ROM image and no platform snapshot is part of this repository. The
-platform's own test ROM (`zxpolytest.prom`, GPL-3.0) comes from the reference
-when the machine is given its ROM in milestone 2.
+No game, no ZX Spectrum ROM image, no disk and no platform snapshot of a game
+is part of this repository. The platform's own test ROM
+(`core/rom/zxpolytest.prom`, GPL-3.0) comes from the reference's jar and is
+committed with the array generated from it. The ROM a game calls is the
+project's to supply.

@@ -1,8 +1,9 @@
 # BUILDING
 
 The core is built the way the other cores in this workspace are: in WSL Ubuntu
-with meson and the host's compiler. The waterbox guest build and the package are
-milestone 8 and not here yet.
+with meson and the host's compiler. This covers the native build, the CPU
+suites, and the waterbox package - the guest build, the gate and
+`build-package.sh`.
 
 ## What you need
 
@@ -199,9 +200,14 @@ indices instead.
 
 # What is not there yet
 
-- A `.zxp` in the project's slot is loaded and run; tape and disk images are
-  not read by the core. The platform's disk editions can be turned into a `.zxp`
+- A `.zxp` in the project's slot and a `.trd` in the disk slot are read; tape
+  images are not. The platform's disk editions can also be turned into a `.zxp`
   beforehand with `tools/trd-to-zxp/run-trd-to-zxp.sh` (see below).
+- TR-DOS reads disks; writing one is not modelled. A write track (formatting)
+  reports not-found, and a write sector ends with the driver's force interrupt.
+- The Z80's refresh register, a few stack bytes and one edition's game state
+  differ from the reference at the frame cut: `docs/PLAN.md` records each one
+  and its reason.
 - The machine's ROM is the platform's built-in test ROM unless the project
   supplies one as firmware: `zx48.rom`, a 16K Spectrum ROM image. The platform's
   games call the ROM's own routines (ATW2 uses its `LDIR;RET` at 0x33C3 and its

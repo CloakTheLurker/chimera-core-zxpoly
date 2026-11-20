@@ -8,7 +8,9 @@ the design log, with every decision and the measurement behind it.
 
 The scope was set by the owner on 2026-11-17: ZX-Poly board mode only, `.zxp`
 snapshots only, a 640x512 picture with the full border, packages built locally
-and not published.
+and not published. The owner published the repository on 2026-11-20 at
+<https://github.com/CloakTheLurker/chimera-core-zxpoly>; the packages stay
+local.
 
 ## Layout
 
