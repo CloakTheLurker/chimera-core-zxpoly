@@ -54,6 +54,14 @@ part of it is measured against the Java emulator it comes from:
   5/6/7/8 chords, with Caps Shift + 0 for fire. Each player is its own column in
   Chimera's Controller Config, and the arrow keys drive both the Kempston and the
   cursor keys, so a game plays with either scheme.
+- **The debugger.** The core feeds Chimera's debugger and the MCP server: the
+  `trace_cpu` tool reads one line per instruction for each of the four CPUs,
+  with the registers it started from and the opcode bytes it fetched; the
+  `trace_memory` tool watches any address of each CPU's 64K view for reads,
+  writes or instructions, and reports the value and the instruction that made
+  the access; and the 88 registers (22 per CPU) read and write by name. The
+  Trace Logger, breakpoints and watchpoints use the same exports, and none of
+  that state is part of a savestate.
 - **Projects.** A `.zxp` snapshot in the program slot loads and runs, so the
   platform's games start; a `.trd` disk in the disk slot runs as a TR-DOS disk on
   a 128K Spectrum, and with the auto boot on (the default) it enters TR-DOS from

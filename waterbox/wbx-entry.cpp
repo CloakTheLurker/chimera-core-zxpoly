@@ -12,6 +12,7 @@
 // 48K ROM the project supplies as firmware sits over it. The exports are the
 // whole of what this core says to the frontend.
 #include "machine.h"
+#include "../core/debug.h"
 #include <cstdio>
 #include <cstring>
 #include <emulibc.h>
@@ -248,3 +249,58 @@ ECL_EXPORT uint64_t GetTStates(void) { return g_machine ? g_machine->TStates() :
 
 ECL_EXPORT int32_t GetVsyncNumerator(void) { return wbxcore::Machine::kVsyncNumerator; }
 ECL_EXPORT int32_t GetVsyncDenominator(void) { return wbxcore::Machine::kVsyncDenominator; }
+
+// ---- the debugging tools: the trace group, the memory watches and the
+// registers. The engine probes these after Init (the memory callback's scope
+// names before it), and the machine side lives in core/debug.cpp. A trace line
+// is one instruction of one CPU; a watch names the CPU whose 64K view it is.
+ECL_EXPORT void TraceSetEnabled(int32_t on) {
+  zxpoly::debug::SetTraceEnabled(on != 0);
+}
+ECL_EXPORT int32_t TraceGetLineCount(void) { return zxpoly::debug::TraceLineCount(); }
+ECL_EXPORT int32_t TraceGetUsedBytes(void) { return zxpoly::debug::TraceUsedBytes(); }
+ECL_EXPORT const char* TraceGetBuffer(void) { return zxpoly::debug::TraceBuffer(); }
+ECL_EXPORT void TraceClear(void) { zxpoly::debug::ClearTrace(); }
+ECL_EXPORT int32_t TraceGetOverflow(void) { return zxpoly::debug::TraceOverflow(); }
+ECL_EXPORT const char* TraceGetHeader(void) { return zxpoly::debug::TraceHeader(); }
+
+ECL_EXPORT const char* GetMemoryCallbackScopes(void) {
+  return zxpoly::debug::MemoryScopes();
+}
+ECL_EXPORT void SetMemoryCallback(uint64_t fn) {
+  zxpoly::debug::SetMemoryCallback(fn);
+}
+ECL_EXPORT int32_t AddMemoryWatch(int32_t kind, int32_t scope, uint64_t address) {
+  return zxpoly::debug::AddMemoryWatch(kind, scope, address);
+}
+ECL_EXPORT void RemoveMemoryWatch(int32_t kind, int32_t scope, uint64_t address) {
+  zxpoly::debug::RemoveMemoryWatch(kind, scope, address);
+}
+ECL_EXPORT int32_t GetMemoryCallbackReplaceable(void) {
+  return zxpoly::debug::MemoryReplaceable();
+}
+ECL_EXPORT const uint64_t* GetMemoryCallbackPc(void) {
+  return zxpoly::debug::MemoryPc();
+}
+
+ECL_EXPORT int32_t GetRegisterCount(void) {
+  return g_machine ? zxpoly::debug::RegisterCount() : 0;
+}
+ECL_EXPORT const char* GetRegisterName(int32_t i) {
+  return zxpoly::debug::RegisterName(i);
+}
+ECL_EXPORT int32_t GetRegisterBits(int32_t i) {
+  return zxpoly::debug::RegisterBits(i);
+}
+ECL_EXPORT int64_t GetRegisterValue(int32_t i) {
+  return g_machine ? zxpoly::debug::RegisterValue(g_machine->Board(), i) : 0;
+}
+ECL_EXPORT void SetRegisterValue(int32_t i, int64_t value) {
+  if(g_machine) zxpoly::debug::SetRegisterValue(g_machine->Board(), i, value);
+}
+ECL_EXPORT const char* GetRegisterRoles(void) {
+  return zxpoly::debug::RegisterRoles();
+}
+ECL_EXPORT int64_t GetExecutedCycles(void) {
+  return g_machine ? static_cast<int64_t>(g_machine->TStates()) : 0;
+}

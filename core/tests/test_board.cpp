@@ -35,7 +35,16 @@
  *   - the 45-button mask drives the keyboard matrix and the Kempston port in the
  *     package's half-row order;
  *   - a .zxp snapshot sets the module ports, the four CPUs' registers, the video
- *     mode and the border.
+ *     mode and the border;
+ *   - the trace is one line per instruction for each CPU, with the registers it
+ *     started from and the bytes it fetched, and turning it off empties the
+ *     buffer;
+ *   - an execute, read and write watch fires on the right address, scope, value
+ *     and instruction, the table refuses more than 64 addresses of a kind and
+ *     scope, and a read or a write may be replaced;
+ *   - tracing and watching change neither the memory nor the registers, the
+ *     table outlives a power-on, and the four CPUs' 22 registers read and write
+ *     by their "P<n> name" names.
  *
  * They are written against the reference's behaviour, not against whatever the
  * code happens to do: each one would fail on a plausible wrong implementation.
@@ -44,10 +53,12 @@
  */
 
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
 #include <vector>
 
 #include "../board.h"
+#include "../debug.h"
 
 using namespace zxpoly;
 
@@ -1213,6 +1224,323 @@ void TestStatusPorts()
 	CHECK(((reg >> 2) & 0x3F) == 1);
 }
 
+// ---------------------------------------------------------------------------
+// The debugger tools: the trace, the watches and the registers.
+// ---------------------------------------------------------------------------
+
+struct WatchHit
+{
+	std::uintptr_t kind = 0, scope = 0, address = 0, value = 0, size = 0, pc = 0;
+};
+
+struct WatchLog
+{
+	WatchHit hits[64];
+	int count = 0;
+	bool replace = false;
+	std::uint8_t replacement = 0;
+};
+
+WatchLog g_watchLog;
+
+std::uintptr_t WatchCallback(std::uintptr_t kind, std::uintptr_t scope, std::uintptr_t address,
+	std::uintptr_t value, std::uintptr_t size, std::uintptr_t replacement)
+{
+	if(g_watchLog.count < 64)
+	{
+		g_watchLog.hits[g_watchLog.count++] = {kind, scope, address, value, size, *debug::MemoryPc()};
+	}
+	if(g_watchLog.replace && kind == 2 && replacement != 0)
+	{
+		*reinterpret_cast<std::uint64_t*>(replacement) = g_watchLog.replacement;
+	}
+	return 0;
+}
+
+void WatchProgram(Board& board)
+{
+	Settle(board);
+	Module& m = board.ModuleAt(0);
+	Nops(board, m, 0x8000, 0x20);
+	Load(board, m, 0x8000, {0x3E, 0x42, 0x32, 0x00, 0x90, 0x3A, 0x00, 0x90, 0x76});
+	board.WriteRam(m.HeapAddress(0x9000), 0x00);
+	m.cpu().SetPC(0x8000);
+}
+
+bool TraceHas(const char* needle)
+{
+	const char* line = debug::TraceBuffer();
+	for(int i = 0; i < debug::TraceLineCount(); ++i)
+	{
+		if(std::strstr(line, needle) != nullptr) return true;
+		line += std::strlen(line) + 1;
+	}
+	return false;
+}
+
+void TestDebugTrace()
+{
+	debug::Reset();
+	CHECK(!debug::TraceEnabled());
+	CHECK(debug::TraceLineCount() == 0);
+	CHECK(std::strcmp(debug::TraceHeader(), "") != 0);
+
+	Board board;
+	WatchProgram(board);
+	debug::SetTraceEnabled(true);
+	CHECK(debug::TraceEnabled());
+	for(int i = 0; i < 8; ++i) board.Iterate(false);
+
+	CHECK(debug::TraceLineCount() >= 4);
+	CHECK(debug::TraceUsedBytes() > 0);
+	CHECK(TraceHas("P1 PC:8000 OP:3E 42\tAF:FFFF"));
+	CHECK(TraceHas("OP:32 00 90"));
+	CHECK(TraceHas("OP:3A 00 90"));
+	CHECK(TraceHas("OP:76"));
+	CHECK(debug::TraceOverflow() == 0);
+
+	debug::SetTraceEnabled(false);
+	CHECK(debug::TraceLineCount() == 0);
+	CHECK(debug::TraceUsedBytes() == 0);
+	CHECK(std::strcmp(debug::TraceBuffer(), "") == 0);
+}
+
+void TestDebugTraceFourCpus()
+{
+	debug::Reset();
+	Board board;
+	Settle(board);
+	for(int i = 0; i < kModuleCount; ++i)
+	{
+		Module& m = board.ModuleAt(i);
+		Nops(board, m, 0x8000, 0x20);
+		Load(board, m, 0x8000, {0x3E, static_cast<u8>(0x40 + i), 0x76});
+		m.cpu().SetPC(0x8000);
+	}
+	board.Set3D00(k3D00WaitRelease, false);
+	debug::SetTraceEnabled(true);
+	for(int i = 0; i < 8; ++i) board.Iterate(false);
+
+	for(int i = 0; i < kModuleCount; ++i)
+	{
+		char prefix[24];
+		std::snprintf(prefix, sizeof prefix, "P%d PC:8000 OP:3E %02X", i + 1, 0x40 + i);
+		CHECK(TraceHas(prefix));
+	}
+	debug::SetTraceEnabled(false);
+}
+
+void TestDebugTraceOverflow()
+{
+	debug::Reset();
+	Board board;
+	Settle(board);
+	Module& m = board.ModuleAt(0);
+	Nops(board, m, 0x8000, 0x10);
+	Load(board, m, 0x8000, {0x18, 0xFE});  // JR -2, until the buffer is full
+	m.cpu().SetPC(0x8000);
+
+	debug::SetTraceEnabled(true);
+	for(int i = 0; i < 120000 && !debug::TraceOverflow(); ++i) board.Iterate(false);
+	CHECK(debug::TraceOverflow() == 1);
+	CHECK(debug::TraceUsedBytes() <= (8 << 20));
+	const int lines = debug::TraceLineCount();
+	CHECK(lines < 120000);
+	for(int i = 0; i < 100; ++i) board.Iterate(false);
+	CHECK(debug::TraceLineCount() == lines);
+	debug::SetTraceEnabled(false);
+	CHECK(debug::TraceOverflow() == 0);
+}
+
+void TestDebugTraceDeterminism()
+{
+	debug::Reset();
+	Board traced;
+	Board plain;
+	WatchProgram(traced);
+	WatchProgram(plain);
+
+	debug::SetTraceEnabled(true);
+	for(int i = 0; i < 50; ++i) traced.Iterate(false);
+	debug::SetTraceEnabled(false);
+	for(int i = 0; i < 50; ++i) plain.Iterate(false);
+
+	CHECK(std::memcmp(traced.Ram(), plain.Ram(), kRamSize) == 0);
+	for(int i = 0; i < kModuleCount; ++i)
+	{
+		CHECK(traced.ModuleAt(i).cpu().PC() == plain.ModuleAt(i).cpu().PC());
+		CHECK(traced.ModuleAt(i).cpu().AF() == plain.ModuleAt(i).cpu().AF());
+		CHECK(traced.ModuleAt(i).cpu().SP() == plain.ModuleAt(i).cpu().SP());
+	}
+}
+
+void TestDebugWatches()
+{
+	debug::Reset();
+	g_watchLog = WatchLog();
+	debug::SetMemoryCallback(reinterpret_cast<std::uintptr_t>(&WatchCallback));
+	Board board;
+	WatchProgram(board);
+	CHECK(debug::AddMemoryWatch(0, 0, 0x8000) == 1);
+	CHECK(debug::AddMemoryWatch(2, 0, 0x9000) == 1);
+	CHECK(debug::AddMemoryWatch(1, 0, 0x9000) == 1);
+	CHECK(debug::MemoryReplaceable() == ((1 << 1) | (1 << 2)));
+	for(int i = 0; i < 8; ++i) board.Iterate(false);
+
+	CHECK(g_watchLog.count == 3);
+	CHECK(g_watchLog.hits[0].kind == 0);
+	CHECK(g_watchLog.hits[0].scope == 0);
+	CHECK(g_watchLog.hits[0].address == 0x8000);
+	CHECK(g_watchLog.hits[0].value == 0);
+	CHECK(g_watchLog.hits[0].size == 1);
+	CHECK(g_watchLog.hits[0].pc == 0x8000);
+	CHECK(g_watchLog.hits[1].kind == 2);
+	CHECK(g_watchLog.hits[1].address == 0x9000);
+	CHECK(g_watchLog.hits[1].value == 0x42);
+	CHECK(g_watchLog.hits[1].pc == 0x8002);
+	CHECK(g_watchLog.hits[2].kind == 1);
+	CHECK(g_watchLog.hits[2].address == 0x9000);
+	CHECK(g_watchLog.hits[2].value == 0x42);
+	CHECK(g_watchLog.hits[2].pc == 0x8005);
+	CHECK(board.ReadRam(board.ModuleAt(0).HeapAddress(0x9000)) == 0x42);
+	debug::Reset();
+}
+
+void TestDebugWatchReplacement()
+{
+	debug::Reset();
+	g_watchLog = WatchLog();
+	g_watchLog.replace = true;
+	g_watchLog.replacement = 0x99;
+	debug::SetMemoryCallback(reinterpret_cast<std::uintptr_t>(&WatchCallback));
+	Board board;
+	WatchProgram(board);
+	CHECK(debug::AddMemoryWatch(2, 0, 0x9000) == 1);
+	CHECK(debug::AddMemoryWatch(1, 0, 0x9000) == 1);
+	for(int i = 0; i < 8; ++i) board.Iterate(false);
+
+	CHECK(g_watchLog.count == 2);
+	CHECK(g_watchLog.hits[0].kind == 2);
+	CHECK(g_watchLog.hits[0].value == 0x42);  // what the program wrote
+	CHECK(g_watchLog.hits[1].kind == 1);
+	CHECK(g_watchLog.hits[1].value == 0x99);  // what it reads back
+	CHECK(board.ReadRam(board.ModuleAt(0).HeapAddress(0x9000)) == 0x99);
+	debug::Reset();
+}
+
+void TestDebugWatchTable()
+{
+	debug::Reset();
+	for(int i = 0; i < 64; ++i)
+	{
+		CHECK(debug::AddMemoryWatch(2, 0, static_cast<std::uint64_t>(i)) == 1);
+	}
+	CHECK(debug::AddMemoryWatch(2, 0, 64) == 0);       // full, not silent
+	CHECK(debug::AddMemoryWatch(2, 4, 0) == 0);        // no such scope
+	CHECK(debug::AddMemoryWatch(3, 0, 0) == 0);        // no such kind
+	CHECK(debug::AddMemoryWatch(2, 0, 0x10000) == 0);  // outside the 64K bus
+	debug::RemoveMemoryWatch(2, 0, 10);
+	CHECK(debug::AddMemoryWatch(2, 0, 64) == 1);
+	CHECK(debug::AddMemoryWatch(0, 0, UINT64_MAX) == 1);
+	CHECK(debug::AddMemoryWatch(0, 0, UINT64_MAX) == 1);  // the same any-watch
+	debug::Reset();
+}
+
+void TestDebugWatchScopes()
+{
+	debug::Reset();
+	g_watchLog = WatchLog();
+	debug::SetMemoryCallback(reinterpret_cast<std::uintptr_t>(&WatchCallback));
+	CHECK(std::strcmp(debug::MemoryScopes(),
+		"P1 System Bus\nP2 System Bus\nP3 System Bus\nP4 System Bus") == 0);
+
+	Board board;
+	Settle(board);
+	Module& m1 = board.ModuleAt(1);
+	Nops(board, m1, 0x8000, 0x20);
+	Load(board, m1, 0x8000, {0x3A, 0x00, 0x90, 0x76});
+	board.WriteRam(m1.HeapAddress(0x9000), 0x5A);
+	m1.cpu().SetPC(0x8000);
+	CHECK(debug::AddMemoryWatch(1, 1, 0x9000) == 1);
+
+	// Parked: module 1 does not step, so its read does not happen.
+	for(int i = 0; i < 4; ++i) board.Iterate(false);
+	CHECK(g_watchLog.count == 0);
+
+	board.Set3D00(k3D00WaitRelease, false);
+	for(int i = 0; i < 8; ++i) board.Iterate(false);
+	CHECK(g_watchLog.count >= 1);
+	CHECK(g_watchLog.hits[0].kind == 1);
+	CHECK(g_watchLog.hits[0].scope == 1);
+	CHECK(g_watchLog.hits[0].address == 0x9000);
+	CHECK(g_watchLog.hits[0].value == 0x5A);
+	debug::Reset();
+}
+
+void TestDebugWatchAfterPowerOn()
+{
+	debug::Reset();
+	g_watchLog = WatchLog();
+	debug::SetMemoryCallback(reinterpret_cast<std::uintptr_t>(&WatchCallback));
+	CHECK(debug::AddMemoryWatch(2, 0, 0x9000) == 1);
+
+	// Powering on resets the machine; the watch table is not part of it and
+	// stays, as it does across a load in the sandbox (the engine promises it).
+	Board board;
+	board.PowerOn();
+	WatchProgram(board);
+	for(int i = 0; i < 8; ++i) board.Iterate(false);
+	CHECK(g_watchLog.count == 1);
+	CHECK(g_watchLog.hits[0].kind == 2);
+	CHECK(g_watchLog.hits[0].address == 0x9000);
+	debug::Reset();
+}
+
+void TestDebugRegisters()
+{
+	debug::Reset();
+	Board board;
+	CHECK(debug::RegisterCount() == 88);
+	CHECK(std::strcmp(debug::RegisterName(0), "P1 A") == 0);
+	CHECK(std::strcmp(debug::RegisterName(21), "P1 R") == 0);
+	CHECK(std::strcmp(debug::RegisterName(22), "P2 A") == 0);
+	CHECK(std::strcmp(debug::RegisterName(87), "P4 R") == 0);
+	CHECK(debug::RegisterBits(0) == 8);
+	CHECK(debug::RegisterBits(16) == 16);
+	CHECK(debug::RegisterBits(21) == 8);
+	CHECK(std::strstr(debug::RegisterRoles(), "pc P1 PC") != nullptr);
+	CHECK(std::strstr(debug::RegisterRoles(), "sp P1 SP") != nullptr);
+	CHECK(std::strstr(debug::RegisterRoles(), "flags P1 F") != nullptr);
+
+	// The first CPU's A and F, then a pair and one of another CPU's registers.
+	CHECK(debug::RegisterValue(board, 0) == 0xFF);
+	debug::SetRegisterValue(board, 0, 0x12);
+	debug::SetRegisterValue(board, 1, 0x34);
+	CHECK(debug::RegisterValue(board, 0) == 0x12);
+	CHECK(debug::RegisterValue(board, 1) == 0x34);
+	CHECK(board.ModuleAt(0).cpu().AF() == 0x1234);
+	debug::SetRegisterValue(board, 22, 0x56);
+	CHECK(debug::RegisterValue(board, 22) == 0x56);
+	CHECK(debug::RegisterValue(board, 0) == 0x12);
+
+	debug::SetRegisterValue(board, 16, 0x1234);  // P1 IX
+	CHECK(board.ModuleAt(0).cpu().IX() == 0x1234);
+	debug::SetRegisterValue(board, 18, 0xFFFE);  // P1 SP
+	CHECK(board.ModuleAt(0).cpu().SP() == 0xFFFE);
+	debug::SetRegisterValue(board, 19, 0x8000);  // P1 PC
+	CHECK(board.ModuleAt(0).cpu().PC() == 0x8000);
+	debug::SetRegisterValue(board, 20, 0x3F);    // P1 I
+	CHECK(board.ModuleAt(0).cpu().I() == 0x3F);
+	debug::SetRegisterValue(board, 21, 0x7E);    // P1 R
+	CHECK(board.ModuleAt(0).cpu().R() == 0x7E);
+
+	debug::SetRegisterValue(board, 8, 0x78);     // P1 A'
+	CHECK(board.ModuleAt(0).cpu().AFShadow() >> 8 == 0x78);
+	debug::SetRegisterValue(board, 14, 0x9A);    // P1 H'
+	CHECK(board.ModuleAt(0).cpu().HLShadow() >> 8 == 0x9A);
+	debug::Reset();
+}
+
 } // namespace
 
 int main()
@@ -1248,7 +1576,16 @@ int main()
 	TestSnapshot();
 	TestKeyboardPort();
 	TestStatusPorts();
-
+	TestDebugTrace();
+	TestDebugTraceFourCpus();
+	TestDebugTraceOverflow();
+	TestDebugTraceDeterminism();
+	TestDebugWatches();
+	TestDebugWatchReplacement();
+	TestDebugWatchTable();
+	TestDebugWatchScopes();
+	TestDebugWatchAfterPowerOn();
+	TestDebugRegisters();
 	if(g_failures == 0)
 	{
 		std::printf("core tests: all passed\n");

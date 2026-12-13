@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "debug.h"
+
 namespace zxpoly
 {
 
@@ -69,13 +71,38 @@ void ModuleMemory::Update(int heap_offset, u8 p7ffd, bool trdos_active)
 	bank_write[3] = page(bank3);
 }
 
-byte ModuleMemory::Z80_MemRead(word, byte value, int)
+byte ModuleMemory::Z80_MemRead(word addr, byte value, int)
 {
-	return board_.MutableModuleAt(index_).ReadMemoryByte(value);
+	// Fetch calls Z80_Fetch immediately before this, so the instruction's own
+	// opcode bytes are told apart from data reads. An operand is read with
+	// Read(pc++), so it lies between the first byte and the PC as it stands
+	// now; debug::InstructionByte draws that line. The register window is
+	// applied first: the trace and a read watch see the byte the CPU will use.
+	const bool fetch = fetching_;
+	fetching_ = false;
+	Module& m = board_.MutableModuleAt(index_);
+	const bool instruction = fetch
+		|| debug::InstructionByte(index_, static_cast<u16>(addr), m.cpu().PC());
+	byte read = m.ReadMemoryByte(value);
+	if(board_.ReadTraceOn())
+	{
+		if(fetch) board_.NoteFetch(addr);
+		else board_.TraceRead(index_, addr, value);
+	}
+	if(instruction)
+	{
+		debug::FetchByte(index_, read);
+	}
+	else
+	{
+		debug::ReadByte(index_, static_cast<u16>(addr), read);
+	}
+	return read;
 }
 
 bool ModuleMemory::Z80_MemWrite(word addr, byte* value, int)
 {
+	debug::WriteByte(index_, static_cast<u16>(addr), *value);
 	board_.MutableModuleAt(index_).WriteMemoryByte(static_cast<u16>(addr), *value);
 	return false;  // the module applied the platform's rules, not eMemory
 }
@@ -83,6 +110,11 @@ bool ModuleMemory::Z80_MemWrite(word addr, byte* value, int)
 void ModuleMemory::Z80_M1(word pc)
 {
 	board_.MutableModuleAt(index_).OnM1(static_cast<u16>(pc));
+}
+
+void ModuleMemory::Z80_Fetch(word)
+{
+	fetching_ = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -210,13 +242,19 @@ bool Module::Step(bool signal_reset, bool common_int, bool common_nmi)
 
 	const bool was_halted = cpu_->Halted();
 
+	// The debugging tools: an instruction boundary is where an execute watch
+	// fires and a trace line starts. A wait, a reset or a halt cycle executes
+	// nothing, so it is not one.
+	const bool executes = !signals.reset && !signals.wait && !was_halted;
+	const bool debugging = debug::Active();
+	if(debugging && executes) debug::BeginInstruction(index_, cpu_->PC(), *cpu_);
+
 	// The number of prefix bytes the instruction starts with, so the sound can
 	// be stepped the way the reference steps the CPU: one step per prefix byte.
 	// A peek is skipped while the register window is armed (its bytes are not
 	// in memory) and when this step is a wait, a reset or a halt cycle.
 	int prefixes = 0;
-	const bool stepped = !signals.reset && !signals.wait && !was_halted;
-	if(index_ == 0 && stepped && register_reading_counter_ == 0)
+	if(index_ == 0 && executes && register_reading_counter_ == 0)
 	{
 		const u8 opcode = PeekByte(cpu_->PC());
 		if(opcode == 0xDD || opcode == 0xFD)
@@ -230,6 +268,7 @@ bool Module::Step(bool signal_reset, bool common_int, bool common_nmi)
 	}
 
 	last_spent_ = cpu_->StepOnce(signals);
+	if(debugging && executes) debug::EndInstruction(index_);
 	BuildStepSplit(prefixes);
 	if(nmi_counter_ >= 0) nmi_counter_ -= last_spent_;
 	if(int_counter_ >= 0) int_counter_ -= last_spent_;

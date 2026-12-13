@@ -5,6 +5,7 @@ zxpoly_core = static_library('zxpoly-core',
   files(
     'cpu.cpp',
     'board.cpp',
+    'debug.cpp',
     'device_layer.cpp',
     'sound.cpp',
     'trdos.cpp',

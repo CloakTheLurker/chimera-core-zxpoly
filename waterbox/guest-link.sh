@@ -68,6 +68,7 @@ for f in \
   "$CORE/cpu/devices/device.cpp" \
   "$CORE/core/cpu.cpp" \
   "$CORE/core/board.cpp" \
+  "$CORE/core/debug.cpp" \
   "$CORE/core/device_layer.cpp" \
   "$CORE/core/sound.cpp" \
   "$CORE/core/trdos.cpp" \

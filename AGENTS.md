@@ -20,9 +20,12 @@ built locally and released by hand (README, Publishing).
   `cpu/LOCAL_CHANGES.md` says what this repository changed and why.
 - `core/` - the machine: `cpu.{h,cpp}` (one Z80, one instruction per step),
   `board.{h,cpp}` (the 512K, the four modules, the scheduler, the ports, the
-  frame), `device_layer.cpp` (the base classes the vendored Z80 expects),
-  `zxpoly.h` (the platform's constants), `rom/` (the platform's built-in ROM and
-  the C array generated from it), and `tests/`.
+  frame), `debug.{h,cpp}` (the instruction trace, the memory watches and the
+  registers that Chimera's debugger, the MCP server's `trace_cpu` and
+  `trace_memory`, and the Trace Logger use), `device_layer.cpp` (the base
+  classes the vendored Z80 expects), `zxpoly.h` (the platform's constants),
+  `rom/` (the platform's built-in ROM and the C array generated from it), and
+  `tests/`.
 - `waterbox/` - the adapter and the package: `machine.{h,cpp}` (the machine the
   guest ABI and the native harness drive), `wbx-entry.cpp` (the guest ABI),
   `run-native.cpp` and `run-wbx.c` (the two harnesses), `build-native.sh`,
@@ -61,6 +64,11 @@ miniBox toolchain in `$HOME/mb` where musl's configure needs it.
   note in `cpu/LOCAL_CHANGES.md`, and the suites must print the same numbers as
   `cpu/tests/results/` afterwards. They are the reason this CPU was chosen; a
   change that lowers a number is a red test.
+- **The debugger's state is not the machine's.** The trace buffer, the watch
+  table and the engine's callback address live in invisible memory
+  (`core/debug.cpp`), so a savestate carries none of them and a load keeps the
+  watches, as the engine promises. Never move them into `Board` or `Machine`,
+  and never let a trace or a watch change a byte the machine sees.
 - **The differential is the port's proof.** When the CPU changes, run
   `tools/run-cpu-differential.sh` with several seeds and say how many cases
   matched. A case that cannot be compared is reported as such, never counted as

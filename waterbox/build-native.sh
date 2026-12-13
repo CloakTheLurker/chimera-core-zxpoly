@@ -18,6 +18,7 @@ CXX=${CXX:-g++}
   "$ROOT/cpu/devices/device.cpp" \
   "$ROOT/core/cpu.cpp" \
   "$ROOT/core/board.cpp" \
+  "$ROOT/core/debug.cpp" \
   "$ROOT/core/device_layer.cpp" \
   "$ROOT/core/sound.cpp" \
   "$ROOT/core/trdos.cpp" \

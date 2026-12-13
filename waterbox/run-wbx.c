@@ -132,6 +132,106 @@ typedef const int16_t *(MB_GUEST_ABI *audio_fn)(void);
 typedef int32_t (MB_GUEST_ABI *int_fn)(void);
 typedef uint64_t (MB_GUEST_ABI *tstates_fn)(void);
 
+/* The debugger exports: the trace, the memory watches and the registers. */
+typedef void (MB_GUEST_ABI *trace_enabled_fn)(int32_t);
+typedef const char *(MB_GUEST_ABI *cstr_fn)(void);
+typedef const uint64_t *(MB_GUEST_ABI *pc_ptr_fn)(void);
+typedef void (MB_GUEST_ABI *mem_set_fn)(uint64_t);
+typedef int32_t (MB_GUEST_ABI *mem_add_fn)(int32_t, int32_t, uint64_t);
+typedef void (MB_GUEST_ABI *mem_remove_fn)(int32_t, int32_t, uint64_t);
+
+typedef struct {
+  int kind, scope;
+  uint64_t address;
+} watch_spec;
+
+typedef struct {
+  int kind, scope;
+  uint64_t address, value, pc;
+  int size;
+} watch_hit;
+
+#define MAX_WATCH_SPECS 64
+#define MAX_WATCH_HITS 256
+static watch_spec g_watches[MAX_WATCH_SPECS];
+static int g_watchCount = 0;
+static int g_watchMax = 100;
+static bool g_watchReplace = false;
+static uint64_t g_watchReplacement = 0;
+static watch_hit g_hits[MAX_WATCH_HITS];
+static int g_hitCount = 0;
+static const uint64_t *g_memPc = NULL;
+
+static uintptr_t MB_GUEST_ABI mem_dispatch(uintptr_t kind, uintptr_t scope, uintptr_t address,
+    uintptr_t value, uintptr_t size, uintptr_t replacement) {
+  if(g_hitCount < g_watchMax && g_hitCount < MAX_WATCH_HITS) {
+    watch_hit *h = &g_hits[g_hitCount++];
+    h->kind = (int)kind;
+    h->scope = (int)scope;
+    h->address = address;
+    h->value = value;
+    h->size = (int)size;
+    h->pc = g_memPc != NULL ? *g_memPc : 0;
+  }
+  if(g_watchReplace && kind == 2 && replacement != 0)
+    *(uint64_t *)(uintptr_t)replacement = g_watchReplacement;
+  return 0;
+}
+
+/* KIND:SCOPE:ADDRESS, the kind by name or number and the address "any". */
+static int parse_watch(const char *spec, watch_spec *out) {
+  const char *p = spec;
+  if(!strncmp(p, "exec", 4)) { out->kind = 0; p += 4; }
+  else if(!strncmp(p, "read", 4)) { out->kind = 1; p += 4; }
+  else if(!strncmp(p, "write", 5)) { out->kind = 2; p += 5; }
+  else {
+    char *end = NULL;
+    long kind = strtol(p, &end, 0);
+    if(end == p) return 0;
+    out->kind = (int)kind;
+    p = end;
+  }
+  if(*p++ != ':') return 0;
+  char *end = NULL;
+  long scope = strtol(p, &end, 10);
+  if(end == p) return 0;
+  out->scope = (int)scope;
+  p = end;
+  if(*p++ != ':') return 0;
+  if(!strncmp(p, "any", 3) && p[3] == 0) {
+    out->address = UINT64_MAX;
+    return 1;
+  }
+  unsigned long long address = strtoull(p, &end, 0);
+  if(end == p || *end != 0) return 0;
+  out->address = address;
+  return 1;
+}
+
+/* The trace file, drained exactly as the engine drains it: one frame's lines
+ * and a clear, so the next frame starts empty. */
+static void dump_trace(FILE *file, const char *buffer, int32_t lines) {
+  const char *line = buffer;
+  for(int32_t i = 0; i < lines; i++) {
+    fprintf(file, "%s\n", line);
+    line += strlen(line) + 1;
+  }
+}
+
+/* Newline-separated export text, one line each, with the label the native
+ * harness prints too. */
+static void print_lines(const char *label, const char *text) {
+  if(text == NULL) return;
+  const char *at = text;
+  while(*at != 0) {
+    const char *end = strchr(at, '\n');
+    int n = end != NULL ? (int)(end - at) : (int)strlen(at);
+    printf("%s%.*s\n", label, n, at);
+    if(end == NULL) break;
+    at = end + 1;
+  }
+}
+
 int main(int argc, char **argv) {
   const char *wbx = NULL;
   const char *game = NULL;
@@ -143,6 +243,11 @@ int main(int argc, char **argv) {
   uint64_t input_mask = 0;
   int input_from = -1, input_to = -1;
   const char *settings_file = NULL;
+  const char *trace_out = NULL;
+  bool trace_hold = false, trace_info = false;
+  FILE *trace_file = NULL;
+  bool trace_overflowed = false;
+  uint64_t memcbAddr = 0;
   for(int i = 1; i < argc; i++) {
     if(!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
     else if(!strcmp(argv[i], "--input-mask") && i + 1 < argc) input_mask = strtoull(argv[++i], NULL, 0);
@@ -154,10 +259,29 @@ int main(int argc, char **argv) {
     else if(!strcmp(argv[i], "--seed-bhash") && i + 1 < argc) { seed_bhash = strtoull(argv[++i], NULL, 16); seeded = true; }
     else if(!strcmp(argv[i], "--seed-mhash") && i + 1 < argc) { seed_mhash = strtoull(argv[++i], NULL, 16); seeded = true; }
     else if(!strcmp(argv[i], "--settings-json") && i + 1 < argc) settings_file = argv[++i];
+    else if(!strcmp(argv[i], "--trace-out") && i + 1 < argc) trace_out = argv[++i];
+    else if(!strcmp(argv[i], "--trace-hold")) trace_hold = true;
+    else if(!strcmp(argv[i], "--trace-info")) trace_info = true;
+    else if(!strcmp(argv[i], "--watch-max") && i + 1 < argc) g_watchMax = atoi(argv[++i]);
+    else if(!strcmp(argv[i], "--watch-replace") && i + 1 < argc) {
+      g_watchReplace = true;
+      g_watchReplacement = strtoull(argv[++i], NULL, 0);
+    }
+    else if(!strcmp(argv[i], "--watch") && i + 1 < argc) {
+      const char *spec = argv[++i];
+      if(g_watchCount >= MAX_WATCH_SPECS) { fprintf(stderr, "run-wbx: too many watches\n"); return 1; }
+      if(!parse_watch(spec, &g_watches[g_watchCount])) {
+        fprintf(stderr, "run-wbx: --watch wants KIND:SCOPE:ADDRESS, not %s\n", spec);
+        return 1;
+      }
+      g_watchCount++;
+    }
     else if(!strcmp(argv[i], "--help")) {
       puts("usage: run-wbx [--frames N] [--game FILE] [--settings-json FILE]"
            " [--save-state FILE] [--load-state FILE] [--seed-bhash HEX]"
-           " [--seed-mhash HEX] [--input-mask K] [--input-from A] [--input-to B] <core.wbx>");
+           " [--seed-mhash HEX] [--input-mask K] [--input-from A] [--input-to B]"
+           " [--trace-out FILE] [--trace-hold] [--trace-info]"
+           " [--watch KIND:SCOPE:ADDR] [--watch-max N] [--watch-replace HEX] <core.wbx>");
       return 0;
     }
     else wbx = argv[i];
@@ -188,6 +312,23 @@ int main(int argc, char **argv) {
   if(settings_file && !mount_file(h, "settings", settings_file, false)) return 1;
 
   wbx_activate_host(h, &r);
+  /* The engine hands the core the guest address of its memory callback before
+   * Init; the harness does the same, so the sandbox path is the one tested. */
+  if(g_watchCount > 0) {
+    mb_return cr;
+    wbx_get_callback_addr(h, mem_dispatch, 4, &cr);
+    if(cr.error_message[0] || cr.data == 0) {
+      fprintf(stderr, "run-wbx: the sandbox would not take the memory callback\n");
+      return 1;
+    }
+    memcbAddr = cr.data;
+    mem_set_fn SetMemoryCallback = (mem_set_fn)proc_optional(h, "SetMemoryCallback");
+    if(SetMemoryCallback == NULL) {
+      fprintf(stderr, "run-wbx: the core has no SetMemoryCallback\n");
+      return 1;
+    }
+    SetMemoryCallback(memcbAddr);
+  }
   /* The engine's Init contract: EXACTLY 1 starts the machine, and anything else
    * is a refusal, with the reason in GetLoadError. Typed int32_t here because
    * that is how the engine calls it: a core returning a C++ bool answers in AL
@@ -246,6 +387,57 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  /* The debugger exports, which the engine probes after Init. They are
+   * optional to the harness as they are to the engine; the options that need
+   * them say so when one is missing. */
+  trace_enabled_fn TraceSetEnabled = (trace_enabled_fn)proc_optional(h, "TraceSetEnabled");
+  int_fn TraceLines = (int_fn)proc_optional(h, "TraceGetLineCount");
+  cstr_fn TraceBuffer = (cstr_fn)proc_optional(h, "TraceGetBuffer");
+  void (*TraceClear)(void) = (void (*)(void))proc_optional(h, "TraceClear");
+  int_fn TraceOverflow = (int_fn)proc_optional(h, "TraceGetOverflow");
+  cstr_fn TraceHeader = (cstr_fn)proc_optional(h, "TraceGetHeader");
+  cstr_fn MemScopes = (cstr_fn)proc_optional(h, "GetMemoryCallbackScopes");
+  int_fn MemReplaceable = (int_fn)proc_optional(h, "GetMemoryCallbackReplaceable");
+  int_fn RegCount = (int_fn)proc_optional(h, "GetRegisterCount");
+  cstr_fn RegRoles = (cstr_fn)proc_optional(h, "GetRegisterRoles");
+  pc_ptr_fn MemPc = (pc_ptr_fn)proc_optional(h, "GetMemoryCallbackPc");
+  mem_add_fn AddWatch = (mem_add_fn)proc_optional(h, "AddMemoryWatch");
+  if(MemPc != NULL) g_memPc = MemPc();
+
+  if(trace_info) {
+    printf("trace header=%s\n", TraceHeader != NULL ? TraceHeader() : "");
+    printf("trace replaceable=%d\n", MemReplaceable != NULL ? MemReplaceable() : 0);
+    printf("registers count=%d\n", RegCount != NULL ? RegCount() : 0);
+    print_lines("trace scope=", MemScopes != NULL ? MemScopes() : "");
+    print_lines("register role=", RegRoles != NULL ? RegRoles() : "");
+    return 0;
+  }
+
+  if(g_watchCount > 0) {
+    if(AddWatch == NULL) {
+      fprintf(stderr, "run-wbx: the core has no AddMemoryWatch\n");
+      return 1;
+    }
+    for(int i = 0; i < g_watchCount; i++) {
+      if(AddWatch(g_watches[i].kind, g_watches[i].scope, g_watches[i].address) != 1)
+        fprintf(stderr, "run-wbx: the watch %d:%d:%llX was refused\n", g_watches[i].kind,
+          g_watches[i].scope, (unsigned long long)g_watches[i].address);
+    }
+  }
+
+  if(trace_out != NULL) {
+    if(TraceSetEnabled == NULL || TraceLines == NULL || TraceBuffer == NULL || TraceClear == NULL) {
+      fprintf(stderr, "run-wbx: this core has no trace exports\n");
+      return 1;
+    }
+    trace_file = fopen(trace_out, "wb");
+    if(trace_file == NULL) {
+      fprintf(stderr, "run-wbx: cannot write %s\n", trace_out);
+      return 1;
+    }
+    TraceSetEnabled(1);
+  }
+
   const uint64_t seed = 14695981039346656037ULL;
   uint64_t bhash = seeded ? seed_bhash : seed;
   uint64_t mhash = seeded ? seed_mhash : seed;
@@ -264,6 +456,12 @@ int main(int argc, char **argv) {
       const int16_t *audio = GetAudio();
       if(!audio) { fprintf(stderr, "run-wbx: GetAudio returned null\n"); return 1; }
       mhash = fnv1a(audio, (size_t)pairs * 2 * sizeof(int16_t), mhash);
+    }
+    if(trace_file != NULL && !trace_hold) {
+      const int32_t lines = TraceLines();
+      if(lines > 0) dump_trace(trace_file, TraceBuffer(), lines);
+      if(TraceOverflow != NULL && TraceOverflow()) trace_overflowed = true;
+      TraceClear();
     }
   }
 
@@ -286,5 +484,24 @@ int main(int argc, char **argv) {
     (unsigned long long)mhash, (unsigned long long)state,
     InputWasRead() ? 1 : 0, lag_frames, width, height,
     covox_fitted, turbo_sound_fitted);
+
+  if(g_watchCount > 0) {
+    printf("watch hits=%d\n", g_hitCount);
+    for(int i = 0; i < g_hitCount; i++) {
+      printf("watch hit kind=%d scope=%d addr=%04llX value=%02llX size=%d pc=%04llX\n",
+        g_hits[i].kind, g_hits[i].scope, (unsigned long long)g_hits[i].address,
+        (unsigned long long)g_hits[i].value, g_hits[i].size,
+        (unsigned long long)g_hits[i].pc);
+    }
+  }
+  if(trace_file != NULL) {
+    if(trace_hold) {
+      const int32_t lines = TraceLines();
+      if(lines > 0) dump_trace(trace_file, TraceBuffer(), lines);
+    }
+    fclose(trace_file);
+    const int overflow = trace_overflowed || (TraceOverflow != NULL && TraceOverflow() != 0);
+    printf("trace overflow=%d\n", overflow ? 1 : 0);
+  }
   return 0;
 }

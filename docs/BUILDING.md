@@ -89,9 +89,11 @@ The gate's legs are a plain boot, an input window, a `.zxp` game file built by
 the gate itself (so the leg runs in a checkout without the games), a mounted file
 that is not a snapshot (which must be refused, with a reason), the project's
 settings (a Covox, the TurboSound pair, and each border width, with the size the
-picture must then report), a savestate taken halfway and resumed, and a check
-that the picture follows the frame. Where a game file is present the gate adds a
-game savestate leg, with a button held across the save.
+picture must then report), a savestate taken halfway and resumed, a check that
+the picture follows the frame, and the debugger: the exports, a traced frame
+byte for byte between the two builds, tracing's determinism, a read, write and
+execute watch, and the trace buffer's overflow. Where a game file is present the
+gate adds a game savestate leg, with a button held across the save.
 `guest-legs.sh <frames> --game ROMs/flyshark.zxp` runs a real edition through the
 host driver's mounts, the same way the engine mounts one.
 
@@ -198,7 +200,86 @@ one as a PNG (the image writer needs the name to end in `.png` or `.jpg`);
 `shot_0.png` is what the machine drew. `--dump-frames` lists particular frame
 indices instead.
 
+## The debugger tools
+
+Chimera probes a core after Init for optional tooling, and offers a tool only
+when its exports answer: a trace group for the Trace Logger and the MCP server's
+`trace_cpu`, a memory-callback group for breakpoints, watchpoints and
+`trace_memory`, and a register group for the CPU Registers panel, `registers`
+and `set_register`. This core answers all three; the machine side is
+`core/debug.cpp`, and the guests' exports are in `waterbox/wbx-entry.cpp`.
+
+- **The trace** is one line per instruction, for each of the four CPUs. A line
+  starts `P1` to `P4`, then `PC`, the opcode and operand bytes it fetched, a
+  tab, and `AF`, `BC`, `DE`, `HL`, `IX`, `IY`, `SP` as they were before the
+  instruction. The line is appended after the instruction, so the bytes are the
+  exact ones it fetched; the registers are the ones it started from. The
+  header says so; the Trace Logger's two columns are the split at the tab.
+- The buffer is 8 MiB of invisible memory. The engine drains it once a frame;
+  turning tracing off or clearing empties it; a full buffer stops appending,
+  keeps what fit and sets the overflow flag. Twelve undrained frames of the
+  booted machine fill it.
+- **The watches** have one scope per CPU, `P1 System Bus` to `P4 System Bus`,
+  because each module has its own 64K view of the shared 512K. A watch is an
+  execute, read or write on an address, or any address of the scope; 64
+  addresses of a kind and scope are kept, and a request for more is refused
+  (never silently dropped). A read or a write carries its byte and may have it
+  replaced; an execute watch is the instruction about to run. Each call reports
+  the instruction that made the access, which is what `trace_memory`'s `pc_hex`
+  is.
+- **The registers** are 22 per CPU, `P1 A` to `P4 R`: A, F, B, C, D, E, H, L and
+  their shadows, IX, IY, SP, PC, I and R. `set_register` writes them; the roles
+  the engine reads by name are the first CPU's `pc`, `sp` and `flags`.
+
+The trace buffer, the watch table and the engine's callback address are in
+`.ldata.invis`: a savestate carries none of them, so a load keeps the watches,
+and a state is the same size whether tracing is on or off. `SetMemoryCallback`
+lands before Init, as the engine sends it; `GetMemoryCallbackScopes` is therefore
+a constant.
+
+The harnesses take the same options, so the gate can compare native and sandbox:
+
+    run-native --trace-info                        # header, scopes, 88 registers
+    run-native --frames 1 --trace-out build/trace.txt
+    run-native --watch exec:0:0 --watch read:0:4B02 --watch write:0:any
+    run-native --frames 12 --trace-hold --trace-out build/hold.txt   # overflow
+    run-wbx --frames 1 --trace-out build/trace.txt <core.wbx>
+    run-wbx --watch exec:0:0 --watch read:0:4B02 <core.wbx>
+
+`--watch` takes `exec`/`read`/`write` or 0/1/2, a scope 0 to 3, and an address
+or `any`; `--watch-max` caps the hits printed and `--watch-replace` gives the
+byte a watched read or write is answered with. `--trace-hold` does not drain
+between frames, which is how the overflow leg fills the buffer; the normal
+`--trace-out` drains after every frame, as the engine does.
+
+The MCP server without a window is the other way in:
+
+    chimera-mcp --cores <folder> --work <folder> --files <folder>
+
+`open_game` (a `.zxp` in the `program` slot, `zx48.rom` as firmware),
+`trace_cpu {"frames":1,"max_lines":10}`, `trace_memory {"kind":"read",
+"address":"0x4B02","frames":1}`, `trace_memory {"kind":"exec","address":
+"0x4AA8","scope":"P2 System Bus"}`, and `registers` with no names (all 88) or
+names such as `P1 PC`. `trace_memory` says `pc_hex` on each hit; `registers` at
+a hit lists all 88 for a core that lets them be read during a callback.
+
+There is no single-step and no stop at a hit: the waterbox ABI cannot pause
+inside a frame, so a hit is reported during the frame and the frontend decides
+at the frame boundary what to show. The trace and the registers are the way to
+step through, a frame at a time.
+
 # What is not there yet
+
+- The trace line names the bytes by PC and opcode, not by a disassembly: there
+  is no mnemonic column, and the `trace_cpu` filter is text (a `PC:` prefix, a
+  register value). All four CPUs are traced together; a per-CPU trace is not a
+  switch.
+- A read inside the bytes of the instruction executing (a program reading its
+  own operand) is shown as an instruction byte, not a read; the CPU reads
+  operands with `Read(pc++)`, and the range between the instruction's first byte
+  and the PC is what tells them apart. Ordinary data reads are unaffected.
+- There is no single-step and no stopping at a breakpoint: a hit is delivered
+  during the frame and the frontend sees it at the frame boundary.
 
 - A `.zxp` in the project's slot and a `.trd` in the disk slot are read; tape
   images are not. The platform's disk editions can also be turned into a `.zxp`

@@ -921,3 +921,102 @@ sector, a write sector, a record-not-found and read address.
 Not modelled: write track (formatting) reports "not found", and a write sector
 ends the way the chip does - the driver has to send its force interrupt, which
 the test does.
+
+## 2026-12-13 - the debugger: `trace_memory`, `trace_cpu` and the registers
+
+The owner asked for the MCP server's debugging tools in this core. The engine
+side was already there (the trace group, the memory callback group and the
+register group; `source/engine/source/session.cpp`); the core now answers them.
+The code is `core/debug.{h,cpp}`, the exports are in `waterbox/wbx-entry.cpp`,
+and the board calls the hooks at each instruction and each memory access.
+
+**One scope per CPU.** ZX-Poly is four CPUs over one 512K, and each module's
+64K address space is its own view of that memory (heap, 7FFD banks, ROM page).
+A single `System Bus` would make the same address mean four different places, so
+the core names four scopes, `P1 System Bus` to `P4 System Bus`; `trace_memory`
+takes the first when the caller does not name one, which is the master CPU. The
+trace has no scope argument (the engine's `TraceSetEnabled` is one flag), so
+every line starts with the CPU it belongs to and all four are traced together.
+The header says so: `ZX-Poly: P1-P4, PC and opcode bytes | AF, BC, DE, HL, IX,
+IY, SP`.
+
+**The trace.** One line per instruction, for each CPU, appended after it ran:
+`P1 PC:4AA8 OP:F3\tAF:FFFF BC:0000 ... SP:5FB0`. The registers are copied before
+the instruction, so they are the state it started from; the bytes are the ones
+it actually fetched, prefixes and operands included. Showing the operands is
+harder than it looks in this CPU: only the opcode goes through `Fetch`; an
+operand is `Read(pc++)`, and by the time the handler sees it the PC has already
+moved. The core grows one hook, `Z80_Fetch(addr)` before the read (the vendored
+CPU's own note is in `cpu/LOCAL_CHANGES.md`), and a read between the
+instruction's first byte and the current PC is an operand. A data read at the
+next instruction's address is at the PC itself, not before it, so it stays a
+read. The one case this cannot tell apart is a program that reads a byte inside
+its own instruction; that is reported as an instruction byte, and
+`docs/BUILDING.md` says so.
+
+The buffer is 8 MiB of `ECL_INVISIBLE` memory. The engine drains it once a
+frame, so it needs a frame's lines and some room, not a session's; a full buffer
+stops appending, keeps what fit and leaves the overflow flag for the next drain.
+`TraceSetEnabled(0)` and `TraceClear` empty it, as the engine expects. The trace
+is off at probe time (`session.cpp` calls `TraceSetEnabled(0)`).
+
+**The watches.** A table of 64 addresses per kind (execute, read, write) and per
+CPU scope, plus one any-address flag per kind and scope; a full table refuses
+rather than dropping a watch. A read or a write reports its byte and may have it
+replaced (the replaceable bits are `1 << 1 | 1 << 2`); an execute watch is the
+instruction about to run. The callback address arrives before Init and is only
+stored; the scopes are a constant. `GetMemoryCallbackPc` returns the address of
+the instruction making the access, set before each call: the instruction's own
+for an execute, and the current instruction for a read or write.
+
+**The registers.** 22 per CPU, named `P1 A` to `P4 R`: A, F, B, C, D, E, H, L and
+their shadows, IX, IY, SP, PC, I and R. `SetRegisterValue` writes any of them;
+`GetRegisterRoles` names the first CPU's `pc`, `sp` and `flags`, which is what
+the debugger's status line uses.
+
+**Nothing is in a savestate.** The buffer, the table, the callback address and
+the per-instruction scratch are all in the same invisible section. A state saved
+with tracing on and one saved with it off are the same 2,828,424 bytes, and a
+load keeps the watches because they were never part of the machine. The engine
+turns tracing on again and clears the buffer after a load, which is the contract.
+
+Measured (WSL, gcc 13, the build at this commit):
+
+- The gate passes **21 legs, 0 failed** - the 16 from before, unchanged, and
+  `trace:available`, `trace:lines`, `trace:determinism`, `trace:memory` and
+  `trace:overflow`. The traced frame is byte for byte the same in the native and
+  sandbox builds (12,192 lines at frame 1, 36,596 over three); the 12-frame
+  undrained run fills the 8 MiB at the same line in both, with the flag set; a
+  read, a write and an execute watch give the same hits with the same values and
+  PCs.
+- The board tests are **41** (31 before; ten new: the trace, four CPUs, overflow,
+  determinism, watches, replacement, the full table, the scopes, a watch across
+  a power-on, and the registers). The core suite passed.
+- The CPU suites print **8,741 passed, 52 failed, 24 skipped**, the same numbers
+  as `cpu/tests/results/` (the 52 are the fork's contended-R cases). The
+  differential matched **195 of 200** and **491 of 500** cases, with 5 and 9 not
+  comparable by design; no case differed.
+- One traced frame of the boot is 12,192 lines; with ATW2 loaded, 13,732. The
+  8 MiB buffer holds about 93,000 lines, so the once-a-frame drain has room.
+- 20 frames take 0.72 s plain and 1.13 s traced on this machine (about 20 ms a
+  frame of `snprintf` and the drain at four CPUs); a trace is for frames, not
+  for minutes.
+- In the MCP server without a window, against the package: `trace_cpu` for one
+  frame answered 13,732 lines; its filter `PC:4AA8` gave the four CPUs' first
+  instruction; `trace_memory` execute at `4AA8` gave one hit with `pc_hex`
+  `0x4AA8`, a read at `4B02` gave two hits (first `value_hex` `0xEC`, PC
+  `0x4AB0`) with all 88 registers on each, a write at `5FAF` gave one hit
+  (`0x4A`, PC `0x4AD2`), and the P2 scope took the same execute watch and
+  reported `P2 System Bus`. `registers` showed the 88 names and `P1 PC` was
+  `0x4AA8`. The state was put back after every trace.
+
+The read trace (`--read-trace LO:HI:MAX[:FROM]`, a harness-only survey of which
+addresses a boot loader reads) was already in the working tree and is kept; its
+fetch detection now uses the new hook instead of comparing the address with the
+PC, so a data read at the byte about to be fetched is no longer called a fetch.
+It is not part of the engine's tools.
+
+Not there: a disassembly in the trace (the bytes are there; no mnemonics), a
+per-CPU trace switch (all four are traced), and any stop inside a frame. The
+waterbox ABI reports a hit during the frame and the frontend decides at the
+boundary; single-step is still a frame at a time.

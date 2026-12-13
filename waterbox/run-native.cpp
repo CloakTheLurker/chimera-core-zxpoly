@@ -18,9 +18,125 @@
 #include <vector>
 
 #include "machine.h"
+#include "../core/debug.h"
 
 namespace
 {
+
+struct NativeWatchHit
+{
+	int kind = 0;
+	int scope = 0;
+	std::uint64_t address = 0;
+	std::uint64_t value = 0;
+	int size = 0;
+	std::uint64_t pc = 0;
+};
+
+struct NativeWatchSpec
+{
+	int kind = 0;
+	int scope = 0;
+	std::uint64_t address = 0;
+};
+
+std::vector<NativeWatchHit> g_watchHits;
+std::vector<NativeWatchSpec> g_watchSpecs;
+int g_watchMax = 100;
+bool g_watchReplace = false;
+std::uint64_t g_watchReplacement = 0;
+
+std::uintptr_t NativeWatch(std::uintptr_t kind, std::uintptr_t scope, std::uintptr_t address,
+	std::uintptr_t value, std::uintptr_t size, std::uintptr_t replacement)
+{
+	if(static_cast<int>(g_watchHits.size()) < g_watchMax)
+	{
+		g_watchHits.push_back({static_cast<int>(kind), static_cast<int>(scope), address, value,
+			static_cast<int>(size), *zxpoly::debug::MemoryPc()});
+	}
+	if(g_watchReplace && kind == 2 && replacement != 0)
+	{
+		*reinterpret_cast<std::uint64_t*>(replacement) = g_watchReplacement;
+	}
+	return 0;
+}
+
+bool ParseWatch(const char* spec, NativeWatchSpec& out)
+{
+	const char* p = spec;
+	if(std::strncmp(p, "exec", 4) == 0) { out.kind = 0; p += 4; }
+	else if(std::strncmp(p, "read", 4) == 0) { out.kind = 1; p += 4; }
+	else if(std::strncmp(p, "write", 5) == 0) { out.kind = 2; p += 5; }
+	else
+	{
+		char* end = nullptr;
+		const long kind = std::strtol(p, &end, 0);
+		if(end == p) return false;
+		out.kind = static_cast<int>(kind);
+		p = end;
+	}
+	if(*p++ != ':') return false;
+	char* end = nullptr;
+	const long scope = std::strtol(p, &end, 10);
+	if(end == p) return false;
+	out.scope = static_cast<int>(scope);
+	p = end;
+	if(*p++ != ':') return false;
+	if(std::strncmp(p, "any", 3) == 0 && p[3] == 0)
+	{
+		out.address = UINT64_MAX;
+		return true;
+	}
+	const unsigned long long address = std::strtoull(p, &end, 0);
+	if(end == p || *end != 0) return false;
+	out.address = address;
+	return true;
+}
+
+void DumpTrace(FILE* file)
+{
+	if(file == nullptr) return;
+	const char* line = zxpoly::debug::TraceBuffer();
+	for(int i = 0; i < zxpoly::debug::TraceLineCount(); ++i)
+	{
+		std::fprintf(file, "%s\n", line);
+		line += std::strlen(line) + 1;
+	}
+}
+
+void DrainTrace(FILE* file, bool& overflowed)
+{
+	if(zxpoly::debug::TraceOverflow() != 0) overflowed = true;
+	DumpTrace(file);
+	zxpoly::debug::ClearTrace();
+}
+
+void PrintTraceInfo()
+{
+	std::printf("trace header=%s\n", zxpoly::debug::TraceHeader());
+	std::printf("trace replaceable=%d\n", zxpoly::debug::MemoryReplaceable());
+	std::printf("registers count=%d\n", zxpoly::debug::RegisterCount());
+	const char* scopes = zxpoly::debug::MemoryScopes();
+	const char* at = scopes;
+	while(*at != 0)
+	{
+		const char* end = std::strchr(at, '\n');
+		const int n = end != nullptr ? static_cast<int>(end - at) : static_cast<int>(std::strlen(at));
+		std::printf("trace scope=%.*s\n", n, at);
+		if(end == nullptr) break;
+		at = end + 1;
+	}
+	const char* roles = zxpoly::debug::RegisterRoles();
+	at = roles;
+	while(*at != 0)
+	{
+		const char* end = std::strchr(at, '\n');
+		const int n = end != nullptr ? static_cast<int>(end - at) : static_cast<int>(std::strlen(at));
+		std::printf("register role=%.*s\n", n, at);
+		if(end == nullptr) break;
+		at = end + 1;
+	}
+}
 
 std::uint64_t Fnv1a(const void* data, std::size_t len, std::uint64_t h)
 {
@@ -67,6 +183,10 @@ int main(int argc, char** argv)
 	int until_pc = -1;
 	int iter_from = -1;
 	int iter_count = 0;
+	int read_trace_lo = -1;
+	int read_trace_hi = -1;
+	int read_trace_max = 0;
+	int read_trace_from = 0;
 	long long trace_t_from = -1;
 	long long trace_t_to = -1;
 	int trace_from = -1;
@@ -77,6 +197,11 @@ int main(int argc, char** argv)
 	const char* disk = nullptr;
 	bool zx128 = false;
 	bool trdos_boot = false;
+	const char* trace_out = nullptr;
+	bool trace_hold = false;
+	bool trace_info = false;
+	FILE* trace_file = nullptr;
+	bool trace_overflowed = false;
 	struct KeyPress
 	{
 		int from;
@@ -148,6 +273,30 @@ int main(int argc, char** argv)
 				}
 			}
 		}
+		else if(std::strcmp(argv[i], "--read-trace") == 0 && i + 1 < argc)
+		{
+			// LO:HI:MAX - hex fetch-PC range, decimal max lines
+			const char* spec = argv[++i];
+			const char* c1 = std::strchr(spec, ':');
+			const char* c2 = c1 != nullptr ? std::strchr(c1 + 1, ':') : nullptr;
+			if(c1 != nullptr && c2 != nullptr)
+			{
+				char lo[16] = {};
+				char hi[16] = {};
+				const size_t n1 = static_cast<size_t>(c1 - spec);
+				const size_t n2 = static_cast<size_t>(c2 - c1 - 1);
+				if(n1 < sizeof lo && n2 < sizeof hi)
+				{
+					std::memcpy(lo, spec, n1);
+					std::memcpy(hi, c1 + 1, n2);
+					read_trace_lo = static_cast<int>(std::strtol(lo, nullptr, 16));
+					read_trace_hi = static_cast<int>(std::strtol(hi, nullptr, 16));
+					read_trace_max = std::atoi(c2 + 1);
+					const char* c3 = std::strchr(c2 + 1, ':');
+					if(c3 != nullptr) read_trace_from = std::atoi(c3 + 1);
+				}
+			}
+		}
 		else if(std::strcmp(argv[i], "--trace-from") == 0 && i + 1 < argc) trace_from = std::atoi(argv[++i]);
 		else if(std::strcmp(argv[i], "--covox") == 0) covox = true;
 		else if(std::strcmp(argv[i], "--trdos-rom") == 0 && i + 1 < argc) trdos_rom = argv[++i];
@@ -156,6 +305,25 @@ int main(int argc, char** argv)
 		else if(std::strcmp(argv[i], "--key-script") == 0 && i + 1 < argc) key_script_path = argv[++i];
 		else if(std::strcmp(argv[i], "--zx128") == 0) zx128 = true;
 		else if(std::strcmp(argv[i], "--trdos-boot") == 0) trdos_boot = true;
+		else if(std::strcmp(argv[i], "--trace-out") == 0 && i + 1 < argc) trace_out = argv[++i];
+		else if(std::strcmp(argv[i], "--trace-hold") == 0) trace_hold = true;
+		else if(std::strcmp(argv[i], "--trace-info") == 0) trace_info = true;
+		else if(std::strcmp(argv[i], "--watch") == 0 && i + 1 < argc)
+		{
+			NativeWatchSpec spec;
+			if(!ParseWatch(argv[++i], spec))
+			{
+				std::fprintf(stderr, "run-native: --watch wants KIND:SCOPE:ADDRESS (exec/read/write or 0/1/2, address or any), not %s\n", argv[i]);
+				return 2;
+			}
+			g_watchSpecs.push_back(spec);
+		}
+		else if(std::strcmp(argv[i], "--watch-max") == 0 && i + 1 < argc) g_watchMax = std::atoi(argv[++i]);
+		else if(std::strcmp(argv[i], "--watch-replace") == 0 && i + 1 < argc)
+		{
+			g_watchReplace = true;
+			g_watchReplacement = std::strtoull(argv[++i], nullptr, 0);
+		}
 		else if(std::strcmp(argv[i], "--disk") == 0 && i + 1 < argc) disk = argv[++i];
 		else if(std::strcmp(argv[i], "--turbo-sound") == 0) turbo_sound = true;
 		else if(std::strcmp(argv[i], "--border") == 0 && i + 1 < argc)
@@ -170,12 +338,14 @@ int main(int argc, char** argv)
 			std::puts("usage: run-native [--frames N] [--input-mask K] [--input-from A] [--input-to B]"
 				" [--dump-last] [--dump-state] [--port-trace] [--trace-from F] [--trace-frames]"
 				" [--no-int] [--iterations N] [--until-tstates T] [--until-pc HEX]"
-				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--ram-pages] [--dump-ram FILE]"
+				" [--trace-t FROM:TO] [--iter-trace FROM:COUNT] [--read-trace LO:HI:MAX] [--ram-pages] [--dump-ram FILE]"
 				" [--dump-paper FILE] [--dump-border FILE] [--dump-audio FILE]"
 				" [--sound-script FILE] [--snapshot FILE] [--rom FILE] [--render-mode N] [--watch-addr HEX]"
 				" [--covox] [--turbo-sound] [--border full|short|none]"
 				" [--trdos-rom FILE] [--disk FILE] [--rom-128 FILE] [--rom-set FILE] [--zx128]"
-				" [--trdos-boot] [--key-script FILE]");
+				" [--trdos-boot] [--key-script FILE]"
+				" [--trace-out FILE] [--trace-hold] [--trace-info] [--watch KIND:SCOPE:ADDR]"
+				" [--watch-max N] [--watch-replace HEX]");
 			return 0;
 		}
 	}
@@ -244,10 +414,39 @@ int main(int argc, char** argv)
 	{
 		machine.Reset();
 	}
+	zxpoly::debug::Reset();
+	if(!g_watchSpecs.empty())
+	{
+		zxpoly::debug::SetMemoryCallback(reinterpret_cast<std::uint64_t>(&NativeWatch));
+		for(const NativeWatchSpec& spec : g_watchSpecs)
+		{
+			if(zxpoly::debug::AddMemoryWatch(spec.kind, spec.scope, spec.address) == 0)
+			{
+				std::fprintf(stderr, "run-native: the watch %d:%d:%llX was refused\n",
+					spec.kind, spec.scope, static_cast<unsigned long long>(spec.address));
+			}
+		}
+	}
+	if(trace_info)
+	{
+		PrintTraceInfo();
+		return 0;
+	}
+	if(trace_out != nullptr)
+	{
+		trace_file = std::fopen(trace_out, "wb");
+		if(trace_file == nullptr)
+		{
+			std::fprintf(stderr, "run-native: cannot write %s\n", trace_out);
+			return 2;
+		}
+		zxpoly::debug::SetTraceEnabled(true);
+	}
 	if(port_trace) machine.Board().StartPortTrace();
 	if(iter_from >= 0) machine.Board().StartIterationTrace(iter_from, iter_count);
 	if(trace_t_from >= 0) machine.Board().StartIterationTraceRange(trace_t_from, trace_t_to);
 	if(watch_addr >= 0) machine.Board().WatchRam(watch_addr);
+	if(read_trace_lo >= 0) machine.Board().StartReadTrace(read_trace_lo, read_trace_hi, read_trace_max, read_trace_from);
 
 	// A sound test script: "frame port value" lines (decimal frame, hex port and
 	// value), each applied after that frame. The boot oracle reads the same file
@@ -367,8 +566,10 @@ int main(int argc, char** argv)
 		{
 			if(w.frame == frame) machine.Board().WritePort(0, w.port, w.value, 0);
 		}
+		if(trace_file != nullptr && !trace_hold) DrainTrace(trace_file, trace_overflowed);
 	}
 	if(audio_file != nullptr) std::fclose(audio_file);
+	if(trace_file != nullptr && !trace_hold) DrainTrace(trace_file, trace_overflowed);
 
 	const std::uint64_t tstates = no_int
 		? static_cast<std::uint64_t>(machine.Board().FrameCounter())
@@ -386,6 +587,26 @@ int main(int argc, char** argv)
 		machine.VideoWidth(), machine.VideoHeight(),
 		machine.CovoxPresent() ? 1 : 0, machine.TurboSoundPresent() ? 1 : 0,
 		machine.DiskPresent() ? 1 : 0);
+
+	if(!g_watchSpecs.empty())
+	{
+		std::printf("watch hits=%d\n", static_cast<int>(g_watchHits.size()));
+		for(const NativeWatchHit& hit : g_watchHits)
+		{
+			std::printf("watch hit kind=%d scope=%d addr=%04llX value=%02llX size=%d pc=%04llX\n",
+				hit.kind, hit.scope,
+				static_cast<unsigned long long>(hit.address),
+				static_cast<unsigned long long>(hit.value), hit.size,
+				static_cast<unsigned long long>(hit.pc));
+		}
+	}
+	if(trace_file != nullptr)
+	{
+		if(trace_hold) DumpTrace(trace_file);
+		std::fclose(trace_file);
+		const bool overflow = trace_overflowed || zxpoly::debug::TraceOverflow() != 0;
+		std::printf("trace overflow=%d\n", overflow ? 1 : 0);
+	}
 
 	if(dump_state)
 	{

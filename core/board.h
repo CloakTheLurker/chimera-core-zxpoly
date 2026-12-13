@@ -62,10 +62,14 @@ public:
 	byte Z80_MemRead(word addr, byte value, int t) override;
 	bool Z80_MemWrite(word addr, byte* value, int t) override;
 	void Z80_M1(word pc) override;
+	// Fetch calls this before every opcode or operand read, so a data read at
+	// the byte the CPU is about to fetch is not mistaken for one.
+	void Z80_Fetch(word addr) override;
 
 private:
 	Board& board_;
 	int index_;
+	bool fetching_ = false;
 };
 
 // The device that answers the module's port writes. eZ80 sends every write to
@@ -357,6 +361,35 @@ public:
 	}
 	void WatchRam(int address) { watch_addr_ = address; }
 
+	// ---- read trace: operand reads by instructions fetched in
+	// [read_trace_lo_, read_trace_hi_], for capturing which addresses
+	// a memory-walking loop (e.g. the driver unpacker at #DF13) reads.
+	// Fetches are noted via NoteFetch; TraceRead is called from
+	// ModuleMemory::Z80_MemRead for non-fetch reads.
+	void StartReadTrace(int lo, int hi, int max_count, int from_iter = 0)
+	{
+		read_trace_lo_ = lo;
+		read_trace_hi_ = hi;
+		read_trace_left_ = max_count;
+		read_trace_from_ = from_iter;
+		read_last_fetch_ = -1;
+	}
+	void StopReadTrace() { read_trace_left_ = 0; }
+	bool ReadTraceOn() const { return read_trace_left_ > 0; }
+	void NoteFetch(int pc) { read_last_fetch_ = pc; }
+	void TraceRead(int module_index, int addr, u8 value)
+	{
+		if(read_trace_left_ <= 0) return;
+		if(iteration_ < read_trace_from_) return;
+		const int f = read_last_fetch_;
+		if(f < read_trace_lo_ || f > read_trace_hi_) return;
+		const Module& m = *modules_[module_index];
+		std::printf("rd frame=%d it=%d pc=%04X addr=%04X val=%02X heap=%05X pag=%02X\n",
+			frame_counter_, iteration_, f, addr & 0xFFFF, value,
+			m.HeapAddress(static_cast<u16>(addr)), m.P7ffd());
+		--read_trace_left_;
+	}
+
 	// ---- test trace: the step order of the last iterations, oldest first, each
 	// packed as four 2-bit module indices, first stepper in the lowest bits
 	void StartTrace() { trace_len_ = 0; trace_on_ = true; }
@@ -439,6 +472,11 @@ private:
 	bool flash_ = false;
 	bool input_read_ = false;
 	int watch_addr_ = -1;
+	int read_trace_lo_ = -1;
+	int read_trace_hi_ = -1;
+	int read_trace_left_ = 0;
+	int read_trace_from_ = 0;
+	int read_last_fetch_ = -1;
 	int current_module_ = 0;
 
 	int trace_[256] = {};

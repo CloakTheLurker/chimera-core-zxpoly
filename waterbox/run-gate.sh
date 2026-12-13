@@ -297,6 +297,90 @@ else
   bad m0-picture "the picture did not change between frame 2 and frame 3"
 fi
 
+# ---- the debugger tools: the trace, the watches and the registers
+
+echo "gate: the trace group answers in both builds"
+_nt=$("$NATIVE" --trace-info 2>&1)
+_gt=$("$GUEST_DIR/run-wbx" --trace-info "$GUEST_DIR/core.wbx" 2>&1)
+_nh=$(printf '%s\n' "$_nt" | sed -n 's/^trace header=//p')
+_gh=$(printf '%s\n' "$_gt" | sed -n 's/^trace header=//p')
+_nr=$(printf '%s\n' "$_nt" | sed -n 's/^trace replaceable=//p')
+_gr=$(printf '%s\n' "$_gt" | sed -n 's/^trace replaceable=//p')
+_nc=$(printf '%s\n' "$_nt" | sed -n 's/^registers count=//p')
+_gc=$(printf '%s\n' "$_gt" | sed -n 's/^registers count=//p')
+_ns=$(printf '%s\n' "$_nt" | grep -c '^trace scope=' || true)
+_gs=$(printf '%s\n' "$_gt" | grep -c '^trace scope=' || true)
+if [ -n "$_nh" ] && [ "$_nh" = "$_gh" ] && [ "$_nr" = "$_gr" ] \
+  && [ "$_nc" = "$_gc" ] && [ "$_ns" -eq 4 ] && [ "$_gs" -eq 4 ]; then
+  ok trace:available "the header, the replaceable kinds, the four scopes and $_nc registers agree in both builds"
+else
+  bad trace:available "the trace group differs (native '$_nh'/'$_nr'/'$_nc'/'$_ns', guest '$_gh'/'$_gr'/'$_gc'/'$_gs')"
+fi
+
+echo "gate: a traced frame is the same in both builds"
+rm -f "$ROOT/build/gate-trace-native.txt" "$ROOT/build/gate-trace-guest.txt"
+"$NATIVE" --frames 1 --trace-out "$ROOT/build/gate-trace-native.txt" >/dev/null
+"$GUEST_DIR/run-wbx" --frames 1 --trace-out "$ROOT/build/gate-trace-guest.txt" "$GUEST_DIR/core.wbx" >/dev/null
+_tout=$(wc -l < "$ROOT/build/gate-trace-native.txt" | tr -d ' ')
+_tbad=$(grep -Evc '^P[1-4] PC:[0-9A-F]{4} OP:([0-9A-F]{2}( [0-9A-F]{2}){0,7}|\?\?)[[:blank:]]AF:[0-9A-F]{4} BC:[0-9A-F]{4} DE:[0-9A-F]{4} HL:[0-9A-F]{4} IX:[0-9A-F]{4} IY:[0-9A-F]{4} SP:[0-9A-F]{4}$' "$ROOT/build/gate-trace-native.txt" || true)
+_tcmp=different
+cmp -s "$ROOT/build/gate-trace-native.txt" "$ROOT/build/gate-trace-guest.txt" && _tcmp=equal
+if [ "$_tout" -gt 1000 ] && [ "$_tbad" -eq 0 ] && [ "$_tcmp" = "equal" ]; then
+  ok trace:lines "$_tout lines, every one in the format, native and guest byte for byte"
+else
+  bad trace:lines "the traced frame differs (native $_tout lines, $_tbad malformed, native/guest $_tcmp)"
+fi
+
+echo "gate: tracing does not change the machine"
+_plain=$("$NATIVE" --frames 3 --dump-state)
+_traced=$("$NATIVE" --frames 3 --trace-out "$ROOT/build/gate-trace-det.txt" --dump-state)
+_ps=$(field state "$_plain")
+_ts=$(field state "$_traced")
+_pr=$(printf '%s\n' "$_plain" | sed -n 's/^state .* ram=\([0-9a-f]*\).*/\1/p')
+_tr=$(printf '%s\n' "$_traced" | sed -n 's/^state .* ram=\([0-9a-f]*\).*/\1/p')
+rm -f "$ROOT/build/gate-det-plain.bin" "$ROOT/build/gate-det-trace.bin"
+_gplain=$("$GUEST_DIR/run-wbx" --frames 3 --save-state "$ROOT/build/gate-det-plain.bin" "$GUEST_DIR/core.wbx")
+_gtraced=$("$GUEST_DIR/run-wbx" --frames 3 --trace-out "$ROOT/build/gate-trace-det-guest.txt" --save-state "$ROOT/build/gate-det-trace.bin" "$GUEST_DIR/core.wbx")
+_gps=$(field state "$_gplain")
+_gts=$(field state "$_gtraced")
+_gcmp=different
+cmp -s "$ROOT/build/gate-det-plain.bin" "$ROOT/build/gate-det-trace.bin" && _gcmp=equal
+if [ -n "$_ps" ] && [ "$_ps" = "$_ts" ] && [ "$_ps" = "$_gps" ] && [ "$_gps" = "$_gts" ] \
+  && [ -n "$_pr" ] && [ "$_pr" = "$_tr" ] && [ "$_gcmp" = "equal" ]; then
+  ok trace:determinism "three frames traced and untraced end on the same state, RAM and guest state file, in both builds"
+else
+  bad trace:determinism "tracing changed a run (native $_ps/$_ts RAM $_pr/$_tr, guest $_gps/$_gts state file $_gcmp)"
+fi
+
+echo "gate: a watch reports the same hits in both builds"
+"$NATIVE" --frames 1 --watch exec:0:0 --watch read:0:any --watch write:0:any \
+  --watch-max 8 | grep '^watch' > "$ROOT/build/gate-watch-native.txt"
+"$GUEST_DIR/run-wbx" --frames 1 --watch exec:0:0 --watch read:0:any --watch write:0:any \
+  --watch-max 8 "$GUEST_DIR/core.wbx" | grep '^watch' > "$ROOT/build/gate-watch-guest.txt"
+_wh=$(sed -n 's/^watch hits=//p' "$ROOT/build/gate-watch-native.txt")
+_wk0=$(grep -c '^watch hit kind=0' "$ROOT/build/gate-watch-native.txt" || true)
+_wk1=$(grep -c '^watch hit kind=1' "$ROOT/build/gate-watch-native.txt" || true)
+_wk2=$(grep -c '^watch hit kind=2' "$ROOT/build/gate-watch-native.txt" || true)
+if [ "$_wh" -gt 0 ] && [ "$_wk0" -gt 0 ] && [ "$_wk1" -gt 0 ] && [ "$_wk2" -gt 0 ] \
+  && cmp -s "$ROOT/build/gate-watch-native.txt" "$ROOT/build/gate-watch-guest.txt"; then
+  ok trace:memory "$_wh hits, an execute, a read and a write among them, native and guest byte for byte"
+else
+  bad trace:memory "the watches differ (native $_wh hits: $_wk0/$_wk1/$_wk2, guest $(sed -n 's/^watch hits=//p' "$ROOT/build/gate-watch-guest.txt"))"
+fi
+
+echo "gate: the trace buffer overflows and stops, the same in both builds"
+_hold_n=$("$NATIVE" --frames 12 --trace-hold --trace-out "$ROOT/build/gate-trace-hold-native.txt")
+_hold_g=$("$GUEST_DIR/run-wbx" --frames 12 --trace-hold --trace-out "$ROOT/build/gate-trace-hold-guest.txt" "$GUEST_DIR/core.wbx")
+_no=$(printf '%s\n' "$_hold_n" | sed -n 's/^trace overflow=//p')
+_go=$(printf '%s\n' "$_hold_g" | sed -n 's/^trace overflow=//p')
+_hcmp=different
+cmp -s "$ROOT/build/gate-trace-hold-native.txt" "$ROOT/build/gate-trace-hold-guest.txt" && _hcmp=equal
+if [ "$_no" = "1" ] && [ "$_go" = "1" ] && [ "$_hcmp" = "equal" ]; then
+  ok trace:overflow "12 undrained frames fill the 8 MiB buffer, both builds stop at the same line with the flag set"
+else
+  bad trace:overflow "the overflow differed (native '$_no', guest '$_go', files $_hcmp)"
+fi
+
 echo
 if [ "$fail" -ne 0 ]; then
   echo "gate: $fail of $legs legs failed" >&2

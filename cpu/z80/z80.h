@@ -138,6 +138,10 @@ public:
 		// The M1 cycle is starting at pc: the ZX-Poly register window and its
 		// stop-address wait are decided here, before the opcode is fetched.
 		virtual void Z80_M1(word pc) = 0;
+		// An opcode or operand byte is about to be fetched from addr. Fetch
+		// calls this before the read, so a handler can tell a fetch from a data
+		// read without guessing from the address (core/debug.cpp's watches).
+		virtual void Z80_Fetch(word addr) {}
 		virtual byte Z80_MemRead(word addr, byte value, int t) = 0;
 		virtual bool Z80_MemWrite(word addr, byte* value, int t) = 0;
 	};
@@ -156,6 +160,7 @@ protected:
 		r_low = ((r_low + 1)&0x7f)|(r_low&0x80);
 		if(handler.contention) t += handler.contention->Z80_MemContention(pc, t, 3);
 		// The M1 memory read happens in the second T-state of the opcode fetch.
+		if(handler.memory) handler.memory->Z80_Fetch(pc);
 		byte v = memory->Read(pc);
 		if(handler.memory) v = handler.memory->Z80_MemRead(pc, v, t + 1);
 		if(handler.bus) handler.bus->Z80_Bus(t + 1, BUS_MEM_READ, pc, v);
