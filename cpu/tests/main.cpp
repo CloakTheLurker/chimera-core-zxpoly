@@ -19,7 +19,7 @@
 namespace {
 
 const char* kDefaultData =
-	"C:/Users/admin/Documents/Cursor AI/QuickerSpeccyP/EmulatorTestSuites-0.9.4/src/MrKWatkins.EmulatorTestSuites.Z80/Program";
+	"C:/Users/admin/Documents/AIOpenChamber/QuickerSpeccyP/EmulatorTestSuites-0.9.4/src/MrKWatkins.EmulatorTestSuites.Z80/Program";
 
 struct Options
 {

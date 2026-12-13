@@ -2,7 +2,7 @@
 
 What is here is the Z80 of [UnrealSpeccyP](https://github.com/djdron/UnrealSpeccyP)
 as it stands in the **QuickerSpeccyP** fork
-(`C:\Users\admin\Documents\Cursor AI\QuickerSpeccyP\UnrealSpeccyP-Fork`,
+(`C:\Users\admin\Documents\AIOpenChamber\QuickerSpeccyP\UnrealSpeccyP-Fork`,
 commit `29df5a9`, 2026-10-21). That fork is the accuracy work on the same core:
 per-cycle memory and IO timing, a bus observer, contention hooks, the Q
 register, MEMPTR, the SCF/CCF and block-op flags, the undocumented IM 0

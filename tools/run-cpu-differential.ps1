@@ -35,5 +35,5 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & java -cp $classes CpuOracle --cases $work/cases.txt --expected $work/expected.txt --count $Count --seed $Seed
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-wsl -d Ubuntu -- bash -lc "cd '/mnt/c/Users/admin/Documents/Cursor AI/Chimera Dev/chimera-core-zxpoly' && ./build/native/core/zxpoly-cpu-differential build/cpu-differential/cases.txt build/cpu-differential/expected.txt"
+wsl -d Ubuntu -- bash -lc "cd '/mnt/c/Users/admin/Documents/AIOpenChamber/Chimera Dev/chimera-core-zxpoly' && ./build/native/core/zxpoly-cpu-differential build/cpu-differential/cases.txt build/cpu-differential/expected.txt"
 exit $LASTEXITCODE
